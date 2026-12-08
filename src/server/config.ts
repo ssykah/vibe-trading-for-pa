@@ -40,7 +40,6 @@ const configSchema = z.object({
     pipelineModel: z.string().min(1),
     analysisModel: z.string().min(1),
     chatModel: z.string().min(1),
-    pipelineServiceTier: z.literal("flex"),
     maxContextChar: z.number().int().positive(),
   }),
   quote: z.object({

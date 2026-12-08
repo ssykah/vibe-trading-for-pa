@@ -48,7 +48,7 @@ sequenceDiagram
 
 ## 刷新工作流
 
-`src/server/pipeline.ts` 自行编排，不使用 Agent 框架。关键词、板块内筛选、打分、补充查询规划与语料摘要使用 `llm.pipelineModel`，带 `service_tier=flex`。详细影响分析与行情复盘使用 `llm.analysisModel`，使用默认推理模式。一次刷新的步骤：
+`src/server/pipeline.ts` 自行编排，不使用 Agent 框架。关键词、板块内筛选、打分、补充查询规划与语料摘要使用 `llm.pipelineModel`。详细影响分析与行情复盘使用 `llm.analysisModel`。全部模型调用使用在线推理（常规）模式。一次刷新的步骤：
 
 1. 基础数据分三个并发批次拉取。第一批并行拉取板块列表、全量股票列表、最近一个有数据的申万行业日期（当天收盘前接口返回空，向前最多查 10 天）、指数日 K、申万行业日行情、板块日线、前后三个月交易日历、市场快照、大盘资金流与全市场股票快照。第一批结束后先合并交易日历并计算交易日锚点，第二批按锚点并行拉取申万二三级行业、当日涨停、跌停、炸板、前一交易日涨停、热榜与北向。第三批并行拉取每个申万一级行业的成份股和全部申万行业的估值指标。单个行业内的成份股原始记录会重复且部分记录缺少二三级代码，`FtshareClient.listSwConstituent` 按股票代码合并时优先保留非空归属；`buildSnapshot` 跨行业汇总时按 `row.code` 直接写入 `stock` 映射，后写入的行业覆盖先写入的行业。最后把全量股票列表中尚未出现的代码补入 `stock`，申万字段为 null。
 2. 校验 `data/sector-map.json` 中的板块名都存在于板块列表。缺失时刷新失败。
@@ -443,7 +443,7 @@ flowchart TD
 
 ## 配置项
 
-除三个密钥和 `PORT` 外，配置都在 `config.json`，启动时用 zod 校验。`pipeline.minInfluenceExclusive`、`pipeline.newsPerKeyword`、`llm.pipelineServiceTier` 三项是字面量常量，只能取表中默认值，改成其他值会让启动校验失败。`asset.ts` 从环境变量 `TRAE_VERSION_ID` 读取静态资源版本，缺省为 `local`。
+除三个密钥和 `PORT` 外，配置都在 `config.json`，启动时用 zod 校验。`pipeline.minInfluenceExclusive`、`pipeline.newsPerKeyword` 两项是字面量常量，只能取表中默认值，改成其他值会让启动校验失败。`asset.ts` 从环境变量 `TRAE_VERSION_ID` 读取静态资源版本，缺省为 `local`。
 
 | 配置项 | 默认值 | 含义 |
 |---|---|---|
@@ -477,7 +477,6 @@ flowchart TD
 | `llm.pipelineModel` | `deepseek-v4-1-flash-261017` | 关键词、板块内筛选、打分、补充查询规划与语料摘要使用的模型 |
 | `llm.analysisModel` | `deepseek-v4-1-flash-261017` | 详细影响分析与行情复盘使用的模型 |
 | `llm.chatModel` | `deepseek-v4-1-flash-261017` | 页面问答模型 |
-| `llm.pipelineServiceTier` | `flex` | 后台模型调用的推理模式 |
 | `llm.maxContextChar` | `400000` | 问答上下文的字符数上限 |
 | `quote.candleDay` | `10` | 问答上下文中的日 K 根数 |
 | `quote.panelCandleDay` | `60` | 股票详情面板的日 K 根数 |

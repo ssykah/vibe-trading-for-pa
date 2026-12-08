@@ -35,7 +35,6 @@
     "pipelineModel": "deepseek-v4-1-flash-261017",
     "analysisModel": "deepseek-v4-1-flash-261017",
     "chatModel": "deepseek-v4-1-flash-261017",
-    "pipelineServiceTier": "flex",
     "maxContextChar": 400000
   },
   "quote": {

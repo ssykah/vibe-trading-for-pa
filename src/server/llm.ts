@@ -125,11 +125,10 @@ export class LlmClient {
     }
   }
 
-  private async complete(model: string, system: string, user: string, flex: boolean): Promise<string> {
+  private async complete(model: string, system: string, user: string): Promise<string> {
     return this.retry(model, async () => {
       const response = await this.client.chat.completions.create({
         model,
-        service_tier: flex ? this.config.llm.pipelineServiceTier : undefined,
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -153,7 +152,6 @@ export class LlmClient {
     return this.retry(name, async () => {
       const response = await this.client.responses.create({
         model: this.config.llm.pipelineModel,
-        service_tier: this.config.llm.pipelineServiceTier,
         input: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -410,14 +408,12 @@ export class LlmClient {
       insight: insight.map((item) => ({ id: `insight:${item.id}`, title: item.title, summary: item.summary })),
       evidence,
     });
-    // 实测 pro 模型不支持 service_tier=flex，详细分析使用默认推理模式。
     return this.emptyOnFailure(
       "影响分析",
       () => this.complete(
         this.config.llm.analysisModel,
         `${ANALYSIS_PROMPT}\n输入 sector.changePct 是板块当日涨跌幅，sector.industryStrengthRank 是所属行业在全市场的强弱排名。分析行情位置时引用这两个字段，空值表示暂无数据。`,
         user,
-        false,
       ),
       "",
     );
