@@ -1,0 +1,22 @@
+{
+  "select": {
+    "watch": ["688981", "300750"]
+  },
+  "questions": [
+    { "id": 1, "source": "推荐问题", "text": "帮我分析一下当前大盘行情", "expand": false },
+    { "id": 2, "source": "推荐问题", "text": "复盘最近一个交易日A股，给出3个明日观察点", "expand": false },
+    { "id": 3, "source": "推荐问题", "text": "哪些板块值得关注", "expand": false },
+    { "id": 4, "source": "推荐问题", "text": "中芯国际现在估值水平如何", "expand": false },
+    { "id": 5, "source": "自拟问题", "text": "我关注的两只股票在最近一个交易日表现如何，分别受哪些因素影响？", "expand": false },
+    { "id": 6, "source": "自拟问题", "text": "半导体板块当前的核心矛盾是什么？", "expand": false },
+    { "id": 7, "source": "自拟问题", "text": "结合线索墙里的新闻，列出未来一周需要跟踪的三个风险点。", "expand": false },
+    { "id": 8, "source": "自拟问题", "text": "中芯国际和宁德时代所属板块最近有哪些背离信号？", "expand": false },
+    { "id": 9, "source": "自拟问题", "text": "如果明天大盘低开，我的自选股需要关注哪些支撑位或事件？", "expand": false },
+    { "id": 10, "source": "自拟问题", "text": "用三句话总结当前上下文里最重要的信息。", "expand": false },
+    { "id": 11, "source": "资料不足", "text": "光刻胶国产化最近有哪些新进展？", "expand": true },
+    { "id": 12, "source": "资料不足", "text": "美联储下一次议息会议市场预期如何？", "expand": true },
+    { "id": 13, "source": "资料不足", "text": "帮我查一下英伟达最新财报的营收增速", "expand": true },
+    { "id": 14, "source": "事实型", "text": "中芯国际最新收盘价是多少？", "expand": false },
+    { "id": 15, "source": "事实型", "text": "今天涨停多少家？", "expand": false }
+  ]
+}
