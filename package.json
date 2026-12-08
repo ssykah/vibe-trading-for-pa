@@ -1,0 +1,55 @@
+{
+  "name": "ft-pa-sub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20 <21"
+  },
+  "scripts": {
+    "dev": "vite build --base /_assets/local/ && tsx watch src/server/main.ts",
+    "mock": "vite build --base /_assets/local/ && tsx scripts/mock-server.ts",
+    "build": "bash build.sh",
+    "start": "node dist/server.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "sector-map": "tsx scripts/build-sector-map.ts",
+    "deploy-config": "tsx scripts/make-deploy-config.ts"
+  },
+  "dependencies": {
+    "@a2ui/agent": "^0.3.0",
+    "@a2ui/web_core": "^0.17.0",
+    "@hono/node-server": "^1.19.6",
+    "@hono/zod-validator": "^0.7.4",
+    "@preact/signals": "^2.11.4",
+    "@sigma/edge-curve": "^3.1.0",
+    "@sigma/node-border": "^3.0.0",
+    "d3-scale": "^4.0.3",
+    "d3-shape": "^3.2.1",
+    "dompurify": "^3.3.0",
+    "eventsource-parser": "^4.1.3",
+    "graphology": "^0.26.0",
+    "graphology-layout-forceatlas2": "^0.10.1",
+    "graphology-types": "^0.24.8",
+    "hono": "^4.10.7",
+    "marked": "^16.4.2",
+    "openai": "^6.9.1",
+    "p-limit": "^6.2.0",
+    "preact": "^10.29.8",
+    "sigma": "^3.0.2",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/d3-scale": "^4.0.9",
+    "@types/d3-shape": "^3.2.0",
+    "@types/node": "^24.10.1",
+    "esbuild": "^0.25.12",
+    "happy-dom": "^21.0.4",
+    "playwright-core": "^1.65.2",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.7",
+    "vitest": "^4.0.15"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "refreshOnRequestAfterMinute": 60,
+  "refreshSchedule": ["06:00", "10:00", "12:00", "15:30", "19:30"],
+  "refreshScheduleMinGapMinute": 120,
+  "refreshCooldownMinute": 30,
+  "retainMinute": 120,
+  "staleAfterMinute": 90,
+  "ftshare": {
+    "baseUrl": "https://market.ft.tech/gateway",
+    "timeoutMs": 20000,
+    "minIntervalMs": 200,
+    "concurrency": 4
+  },
+  "doubao": {
+    "url": "https://open.feedcoopapi.com/search_api/web_search",
+    "count": 10,
+    "timeRange": "OneDay"
+  },
+  "pipeline": {
+    "market": "CN",
+    "sectorConcurrency": 4,
+    "factLimit": 10,
+    "insightLimit": 20,
+    "influenceLimit": 5,
+    "minInfluenceExclusive": 90,
+    "keywordPerSector": 15,
+    "newsPerKeyword": 2,
+    "newsWindowHour": 24,
+    "sectorNewsLimit": 3,
+    "scoreBatchSize": 10,
+    "topNewsTotal": 30
+  },
+  "llm": {
+    "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+    "pipelineModel": "doubao-seed-2-1-lite-260915",
+    "analysisModel": "deepseek-v4-1-flash-261017",
+    "chatModel": "deepseek-v4-1-flash-261017",
+    "pipelineServiceTier": "flex",
+    "maxContextChar": 400000
+  },
+  "quote": {
+    "candleDay": 10,
+    "panelCandleDay": 60,
+    "cacheSecond": 60
+  },
+  "chat": {
+    "ratePerMinute": 6,
+    "dailyRequestLimit": 2000,
+    "webSearchCount": 8,
+    "webTimeRange": "OneWeek"
+  }
+}
