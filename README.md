@@ -10,6 +10,33 @@
 - [架构说明](docs/architecture.md)
 - [开发说明](docs/development.md)
 
+## 快速运行
+
+需要 Node.js 20。
+
+```sh
+npm install
+cp .env.example .env
+# 在 .env 中填写 FTSHARE_API_KEY、DOUBAO_SEARCH_API_KEY、ARK_API_KEY
+set -a
+source .env
+set +a
+npm run dev
+```
+
+打开 http://localhost:8000 。`npm run dev` 先构建前端产物，再用 `tsx watch` 启动服务端，监听 8000 端口，启动后立即执行首次数据刷新。服务端只读取进程环境变量，`.env` 不会被自动加载，启动前必须先 `source .env`。
+
+生产构建与启动：
+
+```sh
+npm run build
+cd dist
+set -a
+source ../.env
+set +a
+./run.sh
+```
+
 ## 快速接入
 
 页面把当前选择点亮的上下文渲染成一份固定载体，直接访问页面的 agent 可以免交互读取，不需要截图，也不需要模拟点击。
