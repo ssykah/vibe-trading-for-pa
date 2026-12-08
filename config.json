@@ -32,7 +32,7 @@
   },
   "llm": {
     "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
-    "pipelineModel": "doubao-seed-2-1-lite-260915",
+    "pipelineModel": "deepseek-v4-1-flash-261017",
     "analysisModel": "deepseek-v4-1-flash-261017",
     "chatModel": "deepseek-v4-1-flash-261017",
     "pipelineServiceTier": "flex",

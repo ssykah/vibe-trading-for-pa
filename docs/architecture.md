@@ -474,7 +474,7 @@ flowchart TD
 | `pipeline.scoreBatchSize` | `10` | 每组打分的新闻条数 |
 | `pipeline.topNewsTotal` | `30` | 全局归并后保留的新闻条数 |
 | `llm.baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | 方舟接口地址 |
-| `llm.pipelineModel` | `doubao-seed-2-1-lite-260915` | 关键词、板块内筛选、打分、补充查询规划与语料摘要使用的模型 |
+| `llm.pipelineModel` | `deepseek-v4-1-flash-261017` | 关键词、板块内筛选、打分、补充查询规划与语料摘要使用的模型 |
 | `llm.analysisModel` | `deepseek-v4-1-flash-261017` | 详细影响分析与行情复盘使用的模型 |
 | `llm.chatModel` | `deepseek-v4-1-flash-261017` | 页面问答模型 |
 | `llm.pipelineServiceTier` | `flex` | 后台模型调用的推理模式 |
