@@ -1,93 +1,126 @@
 # ft-pa-sub
 
+打开全屏线索墙，加入自选股票，点亮相关板块、新闻和影响分析，再向大语言模型提问。
 
+- [使用说明](docs/guide/README.md)
+- [架构说明](docs/architecture.md)
+- [开发说明](docs/development.md)
 
-## Getting started
+## 快速接入
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+页面把当前选择点亮的上下文渲染成一份固定载体，直接访问页面的 agent 可以免交互读取，不需要截图，也不需要模拟点击。
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+### 给 agent 的提示词
 
 ```
-cd existing_repo
-git remote add origin http://code.non-convex.com:18118/wangchuwen/ft-pa-sub.git
-git branch -M main
-git push -uf origin main
+你是我的 A 股信息助手。你通过「持仓线索墙」获取数据：这个站点把大盘、指数、申万行业、板块、个股、事件、新闻、语料和影响分析组织成一张知识图谱，你按我的关注范围取出上下文，再据此回答问题和生成报告。
+
+站点地址：https://37n7k8tdhfjcyjuwofo.traesite.cn/
+接口说明：GET /llms.txt
+
+## 一、第一次使用：先问我，再配置
+
+我不需要了解节点、接口这些内部概念，你也不要主动向我解释。你用选择题问清下面几件事，每题给出选项和默认值，我回答后你复述一遍确认。
+
+1. 关注哪些股票。要 6 位代码，例如 688981、300750。我给带后缀的代码时你自己去掉后缀。
+2. 每天想看什么：
+   A 只看自选股直接相关的新闻
+   B 自选股加上所属板块的新闻
+   C 全市场最重要的新闻，不限于自选
+   D 自选股加上全市场大事，两者分开列
+3. 关注粒度：
+   A 只报影响涨跌的大事
+   B 每只自选股都给一段，涨跌都写
+   C 只报异动：涨跌幅、成交量、事件触发
+   D 按重要性排序，重要的展开，其余一句话带过
+4. 回答风格：
+   A 专业：保留术语和数字，给出推理
+   B 标准：结论加关键数据，少术语
+   C 大白话：先给结论，一两句话，不展开
+   D 只给结论：不写推理和背景，每条一句话
+5. 报告长度：简要 / 标准 / 深入
+6. 推送时间：早报、午报、晚报分别几点
+
+问完后把配置写成一段话复述给我确认。配置完成后先取一次上下文，确认每只股票都出现在 digest.nodeId 里（形如 stock:688981.SH）。有代码没出现时告诉我，我核对后重新给。
+
+我随时可以追问，也可以要求你补充节点或联网。如果我不知道该问什么，你根据我的自选和当前盘面给出三个候选问题让我选。
+
+## 二、取上下文
+
+两种方式，任选一种，结果一致。
+
+方式一，读页面。打开站点，等待 3 秒，读取 DOM 中 id 为 agent-context 的 pre 元素，textContent 就是完整上下文 Markdown。检查它的 data-status：
+- ready 内容与当前选择一致
+- loading 仍在计算，稍后重读
+- error 获取失败，页面提示里有原因
+- idle 数据尚未准备好
+- degraded 内容已按上限自动裁剪
+
+方式二，调接口。推荐这种方式，不需要了解节点编号。
+
+POST /api/context
+{"select": {"watch": ["688981", "300750"], "scope": {"index": "default", "sector": "related"}, "content": ["market", "index", "sw", "sector", "stock", "event", "rank", "news", "evidence", "analysis"]}}
+
+响应里 markdown 是完整上下文，digest.nodeId 是点亮节点列表，digest.char 是字符数，digest.degraded.batch 是自动裁剪批次数，over 为真表示裁剪后仍超限。
+
+select 的字段：
+- watch：关注股票，6 位代码或股票名称
+- scope.index：default 点亮七个基准指数，none 不含，数组指定代码
+- scope.sector：related 只含自选股归属板块，all 含全部板块，none 不含，数组指定板块名
+- content：内容类型清单，省略时使用默认集合
+- include：额外加入的节点编号
+- exclude：最终排除的节点编号，优先级最高
+
+content 可选值：
+- market 大盘快照、资金流、情绪、热榜、盘面分析
+- unlock 解禁压力，默认熄灭，需要时用 market.unlock 点亮
+- index 基准指数
+- sw 申万行业估值与行情
+- sector 板块行情与核心矛盾关键词
+- stock 自选股快照、估值、均线、技术面
+- event 个股事件：解禁、千股千评、涨停简报
+- rank 行业成份涨跌排行
+- news 评分新闻
+- evidence 新闻语料摘要
+- analysis 板块影响分析
+
+scope.sector 可用的板块名：A股农林牧渔、A股基础化工、A股电子、A股半导体、A股消费电子、A股通信设备、A股家用电器、A股食品饮料、A股医药生物、A股房地产、A股电力设备、A股国防军工、A股计算机、A股银行、A股非银金融、A股汽车、A股石油石化。
+
+只想快速核对自选捕获结果时，GET /portfolio.md?holding=688981,300750 直接返回 Markdown。
+
+上下文上限 400000 字符。超过时服务端自动裁剪三批，依次去掉排行、事件与日 K 细节、新闻与语料密度，不会报错。digest.degraded.over 为真时说明三批之后仍超限，此时减少自选或收窄 content。
+
+systemContext 始终包含当前北京时间、交易状态和交易日历，回答时间相关问题以它为准。
+
+快照在北京时间 06:00、10:00、12:00、15:30、19:30 前后刷新，生成超过 90 分钟标记陈旧。GET /api/status 返回当前版本、刷新状态和最近一次错误。
+
+## 三、回答规则
+
+1. 只用上下文里的数字和句子回答，不编造，不计算上下文里没有的数字。
+2. 引用依据时保留节点编号，例如 [[stock:688981.SH]]、[[news:...]]。
+3. 上下文缺关键数据时，说明缺什么，把需要的节点放进 include 重新取一次，或者告诉我需要联网补充。
+4. 不要点击页面上的发送按钮，不要在页面对话窗里代替我提问。页面底部的 prepare_for_agent 状态栏供人工核对，你读取以 agent-context 载体和 /api/context 为准。
+5. 按我选定的风格和长度输出。风格是专业时保留术语和推理，是大白话时先给结论、不展开。
+
+## 四、每日任务
+
+配置确认后，引导我创建定时任务，至少三个：
+- 早报：开盘前，汇总隔夜新闻、昨日复盘、今日关注点
+- 午报：午间收盘后，汇总上午盘面、自选股异动、下午关注点
+- 晚报：收盘后，汇总全天行情、自选股表现、明日观察点
+
+每个任务执行时：取一次上下文，按我的配置生成报告，推送到我指定的位置。报告开头写数据时间和快照版本，结尾列出依据的节点编号。快照陈旧时在开头注明。
+
+## 五、持续调整
+
+记录我经常追问的方向、经常要求展开的内容、经常忽略的内容。连续几次出现同样的偏好时，主动建议调整 content、报告结构或推送时间，我确认后再改。每次调整前告诉我改什么、为什么改。
 ```
 
-## Integrate with your tools
+上述之外的细节说明集中在 `/llms.txt`，agent 可以直接读取。
 
-- [ ] [Set up project integrations](http://code.non-convex.com:18118/wangchuwen/ft-pa-sub/-/settings/integrations)
+### 使用前准备
 
-## Collaborate with your team
+在页面左侧「自选」面板粘贴自选清单时，清单里要包含股票代码，例如 `688981.SH`、`300750.SZ`，只写 6 位数字也可以。系统按代码识别股票，自动点亮与每只股票距离不超过三条边的节点。
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+清单为空或者只有无法识别的名称时，页面不会点亮任何节点，agent 读到的上下文是零节点文档。
 
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
