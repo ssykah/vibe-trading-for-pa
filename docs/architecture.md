@@ -456,7 +456,7 @@ flowchart TD
 | `staleAfterMinute` | `90` | 多少分钟后标记过期 |
 | `ftshare.baseUrl` | `https://market.ft.tech/gateway` | FTShare 地址 |
 | `ftshare.timeoutMs` | `20000` | 单次请求超时 |
-| `ftshare.minIntervalMs` | `20000` | 相邻两次请求的最小间隔 |
+| `ftshare.minIntervalMs` | `20` | 相邻两次请求的最小间隔 |
 | `ftshare.concurrency` | `4` | FTShare 并发数 |
 | `doubao.url` | `https://open.feedcoopapi.com/search_api/web_search` | 豆包搜索地址 |
 | `doubao.count` | `10` | 每个板块搜索条数 |
