@@ -2,6 +2,10 @@
 
 打开全屏线索墙，加入自选股票，点亮相关板块、新闻和影响分析，再向大语言模型提问。
 
+大模型与搜索支持：[火山引擎](https://docs.volcengine.com/docs/ark?lang=zh)
+金融数据：[FTShare](https://ftai.chat/invite?referral=1G7MEOBKDN)
+站点地址：[持仓线索墙](https://37n7k8tdhfjcyjuwofo.traesite.cn/)
+
 - [使用说明](docs/guide/README.md)
 - [架构说明](docs/architecture.md)
 - [开发说明](docs/development.md)
