@@ -1,0 +1,911 @@
+[
+  {
+    "sector": "A股半导体",
+    "swCode": "801081.SI",
+    "swName": "半导体",
+    "level": 2,
+    "gram": [
+      "半导",
+      "导体"
+    ]
+  },
+  {
+    "sector": "A股半导体",
+    "swCode": "850813.SI",
+    "swName": "半导体材料",
+    "level": 3,
+    "gram": [
+      "半导",
+      "导体"
+    ]
+  },
+  {
+    "sector": "A股半导体",
+    "swCode": "850818.SI",
+    "swName": "半导体设备",
+    "level": 3,
+    "gram": [
+      "半导",
+      "导体"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "801770.SI",
+    "swName": "通信",
+    "level": 1,
+    "gram": [
+      "通信"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "801223.SI",
+    "swName": "通信服务",
+    "level": 2,
+    "gram": [
+      "通信"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "801102.SI",
+    "swName": "通信设备",
+    "level": 2,
+    "gram": [
+      "通信",
+      "信设"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "852213.SI",
+    "swName": "通信工程及服务",
+    "level": 3,
+    "gram": [
+      "通信"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "852214.SI",
+    "swName": "通信应用增值服务",
+    "level": 3,
+    "gram": [
+      "通信"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "851024.SI",
+    "swName": "通信网络设备及器件",
+    "level": 3,
+    "gram": [
+      "通信"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "851025.SI",
+    "swName": "通信线缆及配套",
+    "level": 3,
+    "gram": [
+      "通信"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "851026.SI",
+    "swName": "通信终端及配件",
+    "level": 3,
+    "gram": [
+      "通信"
+    ]
+  },
+  {
+    "sector": "A股通信设备",
+    "swCode": "851027.SI",
+    "swName": "其他通信设备",
+    "level": 3,
+    "gram": [
+      "通信",
+      "信设"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "801080.SI",
+    "swName": "电子",
+    "level": 1,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "801084.SI",
+    "swName": "光学光电子",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "801082.SI",
+    "swName": "其他电子Ⅱ",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "801085.SI",
+    "swName": "消费电子",
+    "level": 2,
+    "gram": [
+      "消费",
+      "费电",
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "801086.SI",
+    "swName": "电子化学品Ⅱ",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "801745.SI",
+    "swName": "军工电子Ⅱ",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "850841.SI",
+    "swName": "其他电子Ⅲ",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "850853.SI",
+    "swName": "品牌消费电子",
+    "level": 3,
+    "gram": [
+      "消费",
+      "费电",
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "850854.SI",
+    "swName": "消费电子零部件及组装",
+    "level": 3,
+    "gram": [
+      "消费",
+      "费电",
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "850861.SI",
+    "swName": "电子化学品Ⅲ",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "850926.SI",
+    "swName": "汽车电子电气系统",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "851783.SI",
+    "swName": "中间产品及消费品供应链服务",
+    "level": 3,
+    "gram": [
+      "消费"
+    ]
+  },
+  {
+    "sector": "A股消费电子",
+    "swCode": "857451.SI",
+    "swName": "军工电子Ⅲ",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股银行",
+    "swCode": "801780.SI",
+    "swName": "银行",
+    "level": 1,
+    "gram": [
+      "银行"
+    ]
+  },
+  {
+    "sector": "A股银行",
+    "swCode": "801782.SI",
+    "swName": "国有大型银行Ⅱ",
+    "level": 2,
+    "gram": [
+      "银行"
+    ]
+  },
+  {
+    "sector": "A股银行",
+    "swCode": "801783.SI",
+    "swName": "股份制银行Ⅱ",
+    "level": 2,
+    "gram": [
+      "银行"
+    ]
+  },
+  {
+    "sector": "A股银行",
+    "swCode": "857821.SI",
+    "swName": "国有大型银行Ⅲ",
+    "level": 3,
+    "gram": [
+      "银行"
+    ]
+  },
+  {
+    "sector": "A股银行",
+    "swCode": "857831.SI",
+    "swName": "股份制银行Ⅲ",
+    "level": 3,
+    "gram": [
+      "银行"
+    ]
+  },
+  {
+    "sector": "A股农林牧渔",
+    "swCode": "801010.SI",
+    "swName": "农林牧渔",
+    "level": 1,
+    "gram": [
+      "农林",
+      "林牧",
+      "牧渔"
+    ]
+  },
+  {
+    "sector": "A股石油石化",
+    "swCode": "801960.SI",
+    "swName": "石油石化",
+    "level": 1,
+    "gram": [
+      "石油",
+      "油石",
+      "石化"
+    ]
+  },
+  {
+    "sector": "A股石油石化",
+    "swCode": "859632.SI",
+    "swName": "油品石化贸易",
+    "level": 3,
+    "gram": [
+      "石化"
+    ]
+  },
+  {
+    "sector": "A股石油石化",
+    "swCode": "859633.SI",
+    "swName": "其他石化",
+    "level": 3,
+    "gram": [
+      "石化"
+    ]
+  },
+  {
+    "sector": "A股基础化工",
+    "swCode": "801030.SI",
+    "swName": "基础化工",
+    "level": 1,
+    "gram": [
+      "基础",
+      "础化",
+      "化工"
+    ]
+  },
+  {
+    "sector": "A股基础化工",
+    "swCode": "801723.SI",
+    "swName": "基础建设",
+    "level": 2,
+    "gram": [
+      "基础"
+    ]
+  },
+  {
+    "sector": "A股基础化工",
+    "swCode": "850325.SI",
+    "swName": "煤化工",
+    "level": 3,
+    "gram": [
+      "化工"
+    ]
+  },
+  {
+    "sector": "A股基础化工",
+    "swCode": "850382.SI",
+    "swName": "氟化工",
+    "level": 3,
+    "gram": [
+      "化工"
+    ]
+  },
+  {
+    "sector": "A股基础化工",
+    "swCode": "850332.SI",
+    "swName": "磷肥及磷化工",
+    "level": 3,
+    "gram": [
+      "化工"
+    ]
+  },
+  {
+    "sector": "A股基础化工",
+    "swCode": "859622.SI",
+    "swName": "油气及炼化工程",
+    "level": 3,
+    "gram": [
+      "化工"
+    ]
+  },
+  {
+    "sector": "A股基础化工",
+    "swCode": "859631.SI",
+    "swName": "炼油化工",
+    "level": 3,
+    "gram": [
+      "化工"
+    ]
+  },
+  {
+    "sector": "A股电力设备",
+    "swCode": "801730.SI",
+    "swName": "电力设备",
+    "level": 1,
+    "gram": [
+      "电力",
+      "力设"
+    ]
+  },
+  {
+    "sector": "A股电力设备",
+    "swCode": "801161.SI",
+    "swName": "电力",
+    "level": 2,
+    "gram": [
+      "电力"
+    ]
+  },
+  {
+    "sector": "A股电力设备",
+    "swCode": "857331.SI",
+    "swName": "综合电力设备商",
+    "level": 3,
+    "gram": [
+      "电力",
+      "力设"
+    ]
+  },
+  {
+    "sector": "A股国防军工",
+    "swCode": "801740.SI",
+    "swName": "国防军工",
+    "level": 1,
+    "gram": [
+      "国防",
+      "防军",
+      "军工"
+    ]
+  },
+  {
+    "sector": "A股国防军工",
+    "swCode": "801745.SI",
+    "swName": "军工电子Ⅱ",
+    "level": 2,
+    "gram": [
+      "军工"
+    ]
+  },
+  {
+    "sector": "A股国防军工",
+    "swCode": "857451.SI",
+    "swName": "军工电子Ⅲ",
+    "level": 3,
+    "gram": [
+      "军工"
+    ]
+  },
+  {
+    "sector": "A股汽车",
+    "swCode": "801880.SI",
+    "swName": "汽车",
+    "level": 1,
+    "gram": [
+      "汽车"
+    ]
+  },
+  {
+    "sector": "A股汽车",
+    "swCode": "801093.SI",
+    "swName": "汽车零部件",
+    "level": 2,
+    "gram": [
+      "汽车"
+    ]
+  },
+  {
+    "sector": "A股汽车",
+    "swCode": "801092.SI",
+    "swName": "汽车服务",
+    "level": 2,
+    "gram": [
+      "汽车"
+    ]
+  },
+  {
+    "sector": "A股汽车",
+    "swCode": "850925.SI",
+    "swName": "其他汽车零部件",
+    "level": 3,
+    "gram": [
+      "汽车"
+    ]
+  },
+  {
+    "sector": "A股汽车",
+    "swCode": "850926.SI",
+    "swName": "汽车电子电气系统",
+    "level": 3,
+    "gram": [
+      "汽车"
+    ]
+  },
+  {
+    "sector": "A股汽车",
+    "swCode": "850232.SI",
+    "swName": "汽车经销商",
+    "level": 3,
+    "gram": [
+      "汽车"
+    ]
+  },
+  {
+    "sector": "A股汽车",
+    "swCode": "850233.SI",
+    "swName": "汽车综合服务",
+    "level": 3,
+    "gram": [
+      "汽车"
+    ]
+  },
+  {
+    "sector": "A股家用电器",
+    "swCode": "801110.SI",
+    "swName": "家用电器",
+    "level": 1,
+    "gram": [
+      "家用",
+      "用电",
+      "电器"
+    ]
+  },
+  {
+    "sector": "A股家用电器",
+    "swCode": "801114.SI",
+    "swName": "厨卫电器",
+    "level": 2,
+    "gram": [
+      "电器"
+    ]
+  },
+  {
+    "sector": "A股家用电器",
+    "swCode": "851141.SI",
+    "swName": "厨房电器",
+    "level": 3,
+    "gram": [
+      "电器"
+    ]
+  },
+  {
+    "sector": "A股家用电器",
+    "swCode": "851142.SI",
+    "swName": "卫浴电器",
+    "level": 3,
+    "gram": [
+      "电器"
+    ]
+  },
+  {
+    "sector": "A股医药生物",
+    "swCode": "801150.SI",
+    "swName": "医药生物",
+    "level": 1,
+    "gram": [
+      "医药",
+      "药生",
+      "生物"
+    ]
+  },
+  {
+    "sector": "A股医药生物",
+    "swCode": "801152.SI",
+    "swName": "生物制品",
+    "level": 2,
+    "gram": [
+      "生物"
+    ]
+  },
+  {
+    "sector": "A股医药生物",
+    "swCode": "801154.SI",
+    "swName": "医药商业",
+    "level": 2,
+    "gram": [
+      "医药"
+    ]
+  },
+  {
+    "sector": "A股医药生物",
+    "swCode": "851524.SI",
+    "swName": "其他生物制品",
+    "level": 3,
+    "gram": [
+      "生物"
+    ]
+  },
+  {
+    "sector": "A股医药生物",
+    "swCode": "851542.SI",
+    "swName": "医药流通",
+    "level": 3,
+    "gram": [
+      "医药"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "801120.SI",
+    "swName": "食品饮料",
+    "level": 1,
+    "gram": [
+      "食品",
+      "品饮",
+      "饮料"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "801124.SI",
+    "swName": "食品加工",
+    "level": 2,
+    "gram": [
+      "食品"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "801127.SI",
+    "swName": "饮料乳品",
+    "level": 2,
+    "gram": [
+      "饮料"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "801128.SI",
+    "swName": "休闲食品",
+    "level": 2,
+    "gram": [
+      "食品"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "850144.SI",
+    "swName": "宠物食品",
+    "level": 3,
+    "gram": [
+      "食品"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "850135.SI",
+    "swName": "食品及饲料添加剂",
+    "level": 3,
+    "gram": [
+      "食品"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "851246.SI",
+    "swName": "预加工食品",
+    "level": 3,
+    "gram": [
+      "食品"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "851271.SI",
+    "swName": "软饮料",
+    "level": 3,
+    "gram": [
+      "饮料"
+    ]
+  },
+  {
+    "sector": "A股食品饮料",
+    "swCode": "851282.SI",
+    "swName": "烘焙食品",
+    "level": 3,
+    "gram": [
+      "食品"
+    ]
+  },
+  {
+    "sector": "A股计算机",
+    "swCode": "801750.SI",
+    "swName": "计算机",
+    "level": 1,
+    "gram": [
+      "计算",
+      "算机"
+    ]
+  },
+  {
+    "sector": "A股计算机",
+    "swCode": "801101.SI",
+    "swName": "计算机设备",
+    "level": 2,
+    "gram": [
+      "计算",
+      "算机"
+    ]
+  },
+  {
+    "sector": "A股计算机",
+    "swCode": "850703.SI",
+    "swName": "其他计算机设备",
+    "level": 3,
+    "gram": [
+      "计算",
+      "算机"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "801080.SI",
+    "swName": "电子",
+    "level": 1,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "801084.SI",
+    "swName": "光学光电子",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "801082.SI",
+    "swName": "其他电子Ⅱ",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "801085.SI",
+    "swName": "消费电子",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "801086.SI",
+    "swName": "电子化学品Ⅱ",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "801745.SI",
+    "swName": "军工电子Ⅱ",
+    "level": 2,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "850841.SI",
+    "swName": "其他电子Ⅲ",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "850853.SI",
+    "swName": "品牌消费电子",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "850854.SI",
+    "swName": "消费电子零部件及组装",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "850861.SI",
+    "swName": "电子化学品Ⅲ",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "850926.SI",
+    "swName": "汽车电子电气系统",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股电子",
+    "swCode": "857451.SI",
+    "swName": "军工电子Ⅲ",
+    "level": 3,
+    "gram": [
+      "电子"
+    ]
+  },
+  {
+    "sector": "A股非银金融",
+    "swCode": "801790.SI",
+    "swName": "非银金融",
+    "level": 1,
+    "gram": [
+      "非银",
+      "银金",
+      "金融"
+    ]
+  },
+  {
+    "sector": "A股非银金融",
+    "swCode": "801191.SI",
+    "swName": "多元金融",
+    "level": 2,
+    "gram": [
+      "金融"
+    ]
+  },
+  {
+    "sector": "A股非银金融",
+    "swCode": "851922.SI",
+    "swName": "金融控股",
+    "level": 3,
+    "gram": [
+      "金融"
+    ]
+  },
+  {
+    "sector": "A股非银金融",
+    "swCode": "851926.SI",
+    "swName": "金融信息服务",
+    "level": 3,
+    "gram": [
+      "金融"
+    ]
+  },
+  {
+    "sector": "A股房地产",
+    "swCode": "801180.SI",
+    "swName": "房地产",
+    "level": 1,
+    "gram": [
+      "房地",
+      "地产"
+    ]
+  },
+  {
+    "sector": "A股房地产",
+    "swCode": "801181.SI",
+    "swName": "房地产开发",
+    "level": 2,
+    "gram": [
+      "房地",
+      "地产"
+    ]
+  },
+  {
+    "sector": "A股房地产",
+    "swCode": "801183.SI",
+    "swName": "房地产服务",
+    "level": 2,
+    "gram": [
+      "房地",
+      "地产"
+    ]
+  },
+  {
+    "sector": "A股房地产",
+    "swCode": "851812.SI",
+    "swName": "商业地产",
+    "level": 3,
+    "gram": [
+      "地产"
+    ]
+  },
+  {
+    "sector": "A股房地产",
+    "swCode": "851813.SI",
+    "swName": "产业地产",
+    "level": 3,
+    "gram": [
+      "地产"
+    ]
+  },
+  {
+    "sector": "A股房地产",
+    "swCode": "851833.SI",
+    "swName": "房地产综合服务",
+    "level": 3,
+    "gram": [
+      "房地",
+      "地产"
+    ]
+  }
+]
