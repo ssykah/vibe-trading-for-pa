@@ -1,32 +1,112 @@
-# ft-pa-sub
+# 持仓线索墙
 
-打开全屏线索墙，加入自选股票，点亮相关板块、新闻和影响分析，再向大语言模型提问。
+把 A 股行情、板块、新闻和影响分析组织成一张可交互的知识图谱。加入自选股票后，相关节点自动点亮，点亮的节点组成上下文，可以直接向大语言模型提问，也可以交给 agent 读取。
 
-大模型与搜索支持：[火山引擎](https://docs.volcengine.com/docs/ark?lang=zh)
-金融数据：[FTShare](https://ftai.chat/invite?referral=1G7MEOBKDN)
-站点地址：[持仓线索墙](https://37n7k8tdhfjcyjuwofo.traesite.cn/)
+站点地址：https://37n7k8tdhfjcyjuwofo.traesite.cn/
 
-- [使用说明](docs/guide/README.md)
-- [架构说明](docs/architecture.md)
-- [开发说明](docs/development.md)
+## 功能特性
 
-## 快速运行
+- **知识图谱**：板块、申万行业、个股、事件、新闻、语料和影响分析组织成一张全屏图谱，节点按类型着色，支持缩放、平移和详情查看。
+- **自选捕获**：粘贴持仓文本，自动提取六位股票代码，点亮与每只股票距离不超过三条边的节点。
+- **上下文控制**：目录批量点亮、单节点加入或排除、隐藏灰色节点，上下文超过 40 万字时自动裁剪。
+- **对话问答**：流式输出，回答按引言、论据、结论、引导四个区域排版，支持联网补充资料。
+- **Agent 接入**：页面提供固定 DOM 载体和 `/api/context` 接口，agent 免交互读取当前上下文。
+- **定时刷新**：北京时间 06:00、10:00、12:00、15:30、19:30 刷新快照，用户请求也可以触发刷新。
 
-需要 Node.js 20。
+## 技术组成
+
+| 层次 | 使用 |
+| --- | --- |
+| 服务端 | Node.js 20、Hono、TypeScript、zod |
+| 前端 | Preact、Sigma.js、Graphology、Vite |
+| 金融数据 | [FTShare](https://ftai.chat/invite?referral=1G7MEOBKDN) |
+| 大模型与联网搜索 | [火山引擎方舟](https://docs.volcengine.com/docs/ark?lang=zh) |
+| 测试 | Vitest、Playwright Core |
+
+## 快速开始
+
+### 环境要求
+
+- Node.js 20，且低于 21
+- npm
+
+### 安装与配置
 
 ```sh
 npm install
 cp .env.example .env
-# 在 .env 中填写 FTSHARE_API_KEY、DOUBAO_SEARCH_API_KEY、ARK_API_KEY
+```
+
+`.env` 每行一个变量，格式为 `名称=值`，值不需要引号；值中包含空格或 `#` 时用单引号包裹：
+
+```sh
+FTSHARE_API_KEY=你的 FTShare 密钥
+DOUBAO_SEARCH_API_KEY=你的豆包搜索密钥
+ARK_API_KEY=你的火山方舟密钥
+```
+
+| 变量 | 用途 |
+| --- | --- |
+| `FTSHARE_API_KEY` | FTShare 金融数据接口，注册后由平台提供 |
+| `DOUBAO_SEARCH_API_KEY` | 豆包联网搜索，由搜索服务提供方提供 |
+| `ARK_API_KEY` | 火山方舟大模型，在方舟控制台创建 API Key |
+
+`.env` 已列入 `.gitignore`，不会进入版本库。服务端只读取进程环境变量，`.env` 不会被自动加载，启动前需要先载入。以下方式任选一种。
+
+方式一，导入当前 shell，之后同一终端里的命令都能读到：
+
+```sh
 set -a
 source .env
 set +a
+```
+
+`set -a` 让 source 载入的变量自动导出给子进程，`set +a` 恢复原设置。
+
+方式二，直接 export：
+
+```sh
+export FTSHARE_API_KEY=你的 FTShare 密钥
+export DOUBAO_SEARCH_API_KEY=你的豆包搜索密钥
+export ARK_API_KEY=你的火山方舟密钥
+```
+
+方式三，单次命令前缀，只对这一次命令生效：
+
+```sh
+FTSHARE_API_KEY=... DOUBAO_SEARCH_API_KEY=... ARK_API_KEY=... npm run dev
+```
+
+方式四，direnv，进入项目目录时自动载入：
+
+```sh
+echo 'dotenv' > .envrc
+direnv allow
+```
+
+需要先安装 direnv，并在 shell 配置中启用 hook。
+
+`PORT` 可选，默认 8000，例如 `PORT=9000 npm run dev`。缺少任一密钥时，进程打印变量名后退出。
+
+### 本地启动
+
+确认环境变量已载入后：
+
+```sh
 npm run dev
 ```
 
-打开 http://localhost:8000 。`npm run dev` 先构建前端产物，再用 `tsx watch` 启动服务端，监听 8000 端口，启动后立即执行首次数据刷新。服务端只读取进程环境变量，`.env` 不会被自动加载，启动前必须先 `source .env`。
+打开 http://localhost:8000 。`npm run dev` 先构建前端产物，再用 `tsx watch` 启动服务端，监听 8000 端口，启动后立即执行首次数据刷新。
 
-生产构建与启动：
+### 本地 mock
+
+```sh
+npm run mock
+```
+
+打开 http://127.0.0.1:4173/?mock=1 ，页面使用内置行情、市场分析、指数、排行和自选事件数据，不请求真实行情和模型接口。
+
+### 构建与部署
 
 ```sh
 npm run build
@@ -37,11 +117,70 @@ set +a
 ./run.sh
 ```
 
-## 快速接入
+`npm run build` 执行 `build.sh`，安装依赖、构建前端、打包服务端，产物输出到 `dist/`。
 
-页面把当前选择点亮的上下文渲染成一份固定载体，直接访问页面的 agent 可以免交互读取，不需要截图，也不需要模拟点击。
+## 配置说明
 
-### 给 agent 的提示词
+非密钥配置在 `config.json`，启动时用 zod 校验。
+
+| 字段 | 说明 | 默认值 |
+| --- | --- | --- |
+| `refreshOnRequestAfterMinute` | 用户请求触发刷新的最小间隔（分钟） | `60` |
+| `refreshSchedule` | 每日固定刷新时刻 | `06:00`、`10:00`、`12:00`、`15:30`、`19:30` |
+| `refreshScheduleMinGapMinute` | 固定时刻刷新之间的最小间隔（分钟） | `120` |
+| `refreshCooldownMinute` | 手动刷新冷却时间（分钟） | `30` |
+| `staleAfterMinute` | 快照标记陈旧的时长（分钟） | `90` |
+| `ftshare.baseUrl` | FTShare 接口地址 | `https://market.ft.tech/gateway` |
+| `ftshare.timeoutMs` | 单次请求超时（毫秒） | `20000` |
+| `ftshare.minIntervalMs` | 请求最小间隔（毫秒） | `20` |
+| `ftshare.concurrency` | 并发请求数 | `4` |
+| `doubao` | 联网搜索接口、条数与时间范围 | 见 `config.json` |
+| `pipeline` | 板块语料、关键词与新闻筛选参数 | 见 `config.json` |
+| `llm` | 模型地址、模型名称与上下文上限 | 见 `config.json` |
+| `quote` | 日 K 数量与行情缓存 | 见 `config.json` |
+| `chat` | 问答频率限制与联网搜索参数 | 见 `config.json` |
+
+`PORT` 默认 8000。
+
+## 测试
+
+```sh
+npm test
+npm run typecheck
+```
+
+`npm test` 执行 `vitest run`，测试文件位于 `test/`，覆盖图构建、自选捕获、上下文渲染、新闻筛选、模型调用、路由、刷新调度和前端组件。
+
+## 目录结构
+
+| 目录 | 内容 |
+| --- | --- |
+| `src/client/` | 前端页面、图谱、面板、对话与图表 |
+| `src/server/` | 路由、快照、刷新调度、模型调用与页面渲染 |
+| `src/shared/` | 前后端共用的类型、上下文与组件目录 |
+| `scripts/` | 构建、板块映射与部署辅助脚本 |
+| `test/` | Vitest 测试 |
+| `docs/` | 架构、开发与使用说明 |
+| `data/` | 板块映射表 |
+
+## 文档
+
+- [使用说明](docs/guide/README.md)
+- [架构说明](docs/architecture.md)
+- [开发说明](docs/development.md)
+- [Agent 接口说明](docs/llms.txt)
+
+## Agent 接入
+
+页面把当前点亮的上下文渲染成固定载体，agent 可以直接读取，不需要截图，也不需要模拟点击。
+
+- 页面载体：DOM 中 id 为 `agent-context` 的 `pre` 元素，`textContent` 是完整上下文 Markdown
+- 接口：`POST /api/context`，返回 `markdown` 与 `digest`
+- 快速核对：`GET /portfolio.md?holding=688981,300750`
+- 完整说明：`GET /llms.txt`
+
+<details>
+<summary>给 agent 的提示词</summary>
 
 ```
 你是我的 A 股信息助手。你通过「持仓线索墙」获取数据：这个站点把大盘、指数、申万行业、板块、个股、事件、新闻、语料和影响分析组织成一张知识图谱，你按我的关注范围取出上下文，再据此回答问题和生成报告。
@@ -147,11 +286,13 @@ systemContext 始终包含当前北京时间、交易状态和交易日历，回
 记录我经常追问的方向、经常要求展开的内容、经常忽略的内容。连续几次出现同样的偏好时，主动建议调整 content、报告结构或推送时间，我确认后再改。每次调整前告诉我改什么、为什么改。
 ```
 
-上述之外的细节说明集中在 `/llms.txt`，agent 可以直接读取。
+</details>
 
-### 使用前准备
+## 许可证
 
-在页面左侧「自选」面板粘贴自选清单时，清单里要包含股票代码，例如 `688981.SH`、`300750.SZ`，只写 6 位数字也可以。系统按代码识别股票，自动点亮与每只股票距离不超过三条边的节点。
+[MIT](LICENSE)
 
-清单为空或者只有无法识别的名称时，页面不会点亮任何节点，agent 读到的上下文是零节点文档。
+## 致谢
 
+- [FTShare](https://ftai.chat/invite?referral=1G7MEOBKDN) 提供金融数据
+- [火山引擎](https://docs.volcengine.com/docs/ark?lang=zh) 提供大模型与联网搜索
