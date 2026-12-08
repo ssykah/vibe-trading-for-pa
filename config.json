@@ -18,7 +18,7 @@
   },
   "pipeline": {
     "market": "CN",
-    "sectorConcurrency": 4,
+    "sectorConcurrency": 12,
     "factLimit": 10,
     "insightLimit": 20,
     "influenceLimit": 5,

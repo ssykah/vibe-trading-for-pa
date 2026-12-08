@@ -462,7 +462,7 @@ flowchart TD
 | `doubao.count` | `10` | 每个板块搜索条数 |
 | `doubao.timeRange` | `OneDay` | 豆包上游发文时间范围，结果仍按本地新闻窗口过滤 |
 | `pipeline.market` | `CN` | 板块市场过滤 |
-| `pipeline.sectorConcurrency` | `4` | 同时分析的板块数 |
+| `pipeline.sectorConcurrency` | `12` | 同时分析的板块数 |
 | `pipeline.factLimit` | `10` | 最近一天板块事实条数上限 |
 | `pipeline.insightLimit` | `20` | 最近一天板块洞察条数上限 |
 | `pipeline.influenceLimit` | `5` | 高影响力事实和洞察各自的条数上限 |

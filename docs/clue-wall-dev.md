@@ -152,7 +152,7 @@ npm run typecheck
 
 ### 设计说明
 
-现有 `FtshareClient` 已有节流（`minIntervalMs: 20`）和统一的错误处理（非 200 直接失败）。新方法沿用相同模式。
+现有 `FtshareClient` 已有节流（`minIntervalMs: 20000`）和统一的错误处理（非 200 直接失败）。新方法沿用相同模式。
 
 每个方法必须有 reST 风格 docstring，包含 `:param`、`:return:`、`Sample 输入`、`Sample 输出`。
 
