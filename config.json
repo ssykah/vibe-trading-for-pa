@@ -8,7 +8,7 @@
   "ftshare": {
     "baseUrl": "https://market.ft.tech/gateway",
     "timeoutMs": 20000,
-    "minIntervalMs": 200,
+    "minIntervalMs": 20000,
     "concurrency": 4
   },
   "doubao": {

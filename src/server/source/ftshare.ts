@@ -306,7 +306,7 @@ export class FtshareClient {
     this.minIntervalMs = config.ftshare.minIntervalMs;
   }
 
-  // FTShare 的 QPS 上限为 10。并发请求排队，保证相邻两次请求的发起时间至少间隔 minIntervalMs。
+  // 并发请求排队，保证相邻两次请求的发起时间至少间隔 minIntervalMs。
   private throttle(): Promise<void> {
     const slot = this.gate.then(async () => {
       const delay = this.nextSlotAt - Date.now();
