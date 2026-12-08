@@ -285,7 +285,7 @@ flowchart TD
 | `src/shared/context.ts` | 前后端共用的图算法与选择计算 | `mergeCapture`、`capturedMap`、`capture_within_hop`、`WATCH_CAPTURE_HOP`、`selection_with_kind`、`litOf`、`contextSize`、`degrade_of` |
 | `src/shared/codes.ts` | 从文本提取六位股票代码 | `extractStockCodes` |
 | `src/shared/graph-kind.ts` | 节点与边的中文标签、颜色、绘制顺序 | `NODE_KIND`、`EDGE_KIND`、`UNLIT_COLOR` |
-| `src/shared/answer-catalog.ts` | 回答卡片目录、zod 模型、线路参数、区域上限、目录文档 | `ANSWER_CATALOG_ID`、`BASIC_CATALOG_ID`、`ANSWER_CATALOG`、`ZONE_LIMIT`、`wireOf`、`catalogDocOf`、`layoutOf`、`limitPctOf`、`MOVER_BOUND`、`WebSource`、`WireCard`、`AnswerPart` |
+| `src/shared/answer-catalog.ts` | 回答卡片目录、zod 模型、线路参数、结构校验、目录文档 | `ANSWER_CATALOG_ID`、`BASIC_CATALOG_ID`、`ANSWER_CATALOG`、`wireOf`、`catalogDocOf`、`layoutOf`、`limitPctOf`、`MOVER_BOUND`、`WebSource`、`WireCard`、`AnswerPart` |
 
 ### 依赖方向
 
@@ -375,7 +375,7 @@ flowchart TD
 | 新增节点类型 | `src/shared/model.ts` 的 `NodeKind` 与 `NodeBody`；`src/server/graph.ts` 或 `src/server/match.ts` 生成节点；`src/shared/graph-kind.ts` 补标签、颜色与 `NODE_KIND.order`；`src/server/render.ts` 补上下文渲染；`src/client/graph/canvas.tsx` 与 `src/client/panel/panels.tsx` 补绘制与详情 |
 | 新增边类型 | `src/shared/model.ts` 的 `EdgeKind`；`src/server/graph.ts` 或 `src/server/match.ts` 生成边；`src/shared/graph-kind.ts` 补标签；`src/client/graph/canvas.tsx` 补线型 |
 | 新增上下文选择字段 | `src/server/resolve.ts` 的 `AgentSelect` 与 `resolve_select`；`src/server/app.tsx` 的 `SELECT_SCHEMA`；`src/shared/model.ts` 的 `ContextSelection` |
-| 新增回答卡片 | `src/shared/answer-catalog.ts` 扩展 `AnswerComponent`、`ModelProps`、`WireProps`，补 zod 模型、线路参数、区域上限 `ZONE_LIMIT` 与目录；`src/server/hydrate.ts` 的 `HYDRATE` 补填充；`src/client/answer/card-view.tsx` 的 `CARD_VIEW` 补视图 |
+| 新增回答卡片 | `src/shared/answer-catalog.ts` 扩展 `AnswerComponent`、`ModelProps`、`WireProps`，补 zod 模型、线路参数与目录；`src/server/hydrate.ts` 的 `HYDRATE` 补填充；`src/client/answer/card-view.tsx` 的 `CARD_VIEW` 补视图 |
 | 新增前端面板 | `src/client/panel/panels.tsx`；状态放进 `src/client/state/store.ts`；挂载点放进 `src/client/app.tsx` |
 | 新增图表 | `src/client/chart/` |
 | 新增配置项 | `config.json`、`src/server/config.ts` 的 zod schema、本文配置表 |

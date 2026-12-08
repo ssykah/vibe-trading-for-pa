@@ -16,7 +16,7 @@ import { LlmClient } from "./llm.js";
 import { captureOf } from "./match.js";
 import { docPage, homePage, portfolioPage } from "./page.js";
 import { answerPrompt } from "./prompt/answer.js";
-import { QuoteCache, TypedCache } from "./quote.js";
+import { loadIndexCandle, QuoteCache, TypedCache } from "./quote.js";
 import { renderContext, renderWebSection } from "./render.js";
 import { DoubaoClient } from "./source/doubao.js";
 import { FtshareClient } from "./source/ftshare.js";
@@ -514,6 +514,27 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ stock, swPath, candle });
   });
 
+  app.get("/api/index/:code/candles", async (c) => {
+    const snapshot = snapshotOf(deps.store, c.req.query("generation"));
+    if (!snapshot) {
+      return c.json({ error: "快照版本不存在" }, deps.store.current() ? 410 : 503);
+    }
+    const code = decodeURIComponent(c.req.param("code"));
+    const exists = snapshot.index.some((item) => item.code === code)
+      || snapshot.indexCandles?.has(code);
+    if (!exists) {
+      return c.json({ error: "没有这个指数" }, 404);
+    }
+    const history = snapshot.indexCandles?.get(code) ?? [];
+    const candle = await loadIndexCandle(
+      deps.ftshare,
+      code,
+      history,
+      deps.config.quote.panelCandleDay,
+    );
+    return c.json(candle);
+  });
+
   app.get("/api/stock-search", (c) => {
     const snapshot = deps.store.current();
     if (!snapshot) {
@@ -660,7 +681,7 @@ export function createApp(deps: AppDeps): Hono {
       body.question,
       body.history,
     );
-    const answer = new AnswerStream(processor, built.source, mode);
+    const answer = new AnswerStream(processor, built.source);
     return streamSSE(c, async (sse) => {
       await sse.writeSSE({ event: "context", data: JSON.stringify(built.digest) });
       if (body.expand) {
@@ -689,6 +710,7 @@ export function createApp(deps: AppDeps): Hono {
     "页面：GET /",
     "全量线索墙：GET /api/graph?generation=<版本>",
     "自选捕获：GET /api/capture?generation=<版本>&holding=<持仓文本>",
+    "指数日 K：GET /api/index/:code/candles?generation=<版本>，优先返回实时日 K，请求失败时读取历史日 K。",
     "holding 用换行、逗号、顿号或空格分隔股票代码或股票名称。",
     "自选捕获按无向图三跳计算，包含与每只股票距离不超过三条边的节点。",
     "GET /portfolio.md?holding= 返回仅自选捕获的 Markdown。",

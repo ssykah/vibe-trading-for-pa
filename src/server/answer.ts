@@ -2,10 +2,7 @@
 import type { A2uiRequestProcessor, StreamPart } from "@a2ui/agent";
 import {
   ANSWER_CATALOG,
-  ZONE_LIMIT,
   type AnswerComponent,
-  type TurnMode,
-  type ZoneLimit,
 } from "../shared/answer-catalog.js";
 import { HYDRATE, HydrateReject, type AnswerSource } from "./hydrate.js";
 
@@ -21,35 +18,24 @@ interface PendingSurface {
   components: Map<string, Record<string, unknown>>;
 }
 
-interface Counts {
-  evidence: number;
-  conclusion: number;
-  major: number;
-  expandChoice: number;
-  followUp: number;
-}
-
 /**
  * 读取一次模型回答，按块编译、校验并填充卡片
  *
  * 文本部件直接产出 message 事件。一个卡片块在编译期间会先产出 createSurface，
  * 再随字符串增长产出多条 updateComponents；这里按 surface 累积，等块结束或下一个块开始时
- * 才取出最终根组件，校验区域数量并填充数据，产出一条 a2ui 事件。
+ * 才取出最终根组件，校验结构并填充数据，产出一条 a2ui 事件。
  *
  * :param processor: 绑定回答组件目录的 A2UI 请求处理器。
  * :param source: 本轮上下文对应的节点、快照、日 K 读取函数与联网资料。
- * :param mode: 提问轮或展开轮，决定区域数量上限。
  */
 export class AnswerStream {
   private readonly stream;
   private pending: PendingSurface | null = null;
   private raw_text = "";
-  private readonly counts: Counts = { evidence: 0, conclusion: 0, major: 0, expandChoice: 0, followUp: 0 };
 
   constructor(
     processor: A2uiRequestProcessor,
     private readonly source: AnswerSource,
-    private readonly mode: TurnMode,
   ) {
     this.stream = processor.openStream({ afterRejectedBlock: "continue" });
   }
@@ -140,12 +126,6 @@ export class AnswerStream {
       yield this.reject(pending.surfaceId, parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
       return;
     }
-    const limit = ZONE_LIMIT[this.mode];
-    const over = this.overLimit(name, parsed.data as { level?: string }, limit);
-    if (over !== null) {
-      yield this.reject(pending.surfaceId, over);
-      return;
-    }
     let wire;
     try {
       wire = await HYDRATE[name](parsed.data as never, this.source);
@@ -156,7 +136,6 @@ export class AnswerStream {
       }
       throw cause;
     }
-    this.count(name, parsed.data as { level?: string });
     const message = {
       version: "1.0",
       createSurface: {
@@ -165,45 +144,6 @@ export class AnswerStream {
       },
     };
     yield { event: "a2ui", data: JSON.stringify(message) };
-  }
-
-  private overLimit(name: AnswerComponent, props: { level?: string }, limit: ZoneLimit): string | null {
-    const spec = ANSWER_CATALOG[name];
-    if (spec.zone === "evidence" && this.counts.evidence >= limit.evidence) {
-      return `论据模块超过 ${limit.evidence} 个`;
-    }
-    if (spec.zone === "conclusion" && this.counts.conclusion >= limit.conclusion) {
-      return `观点卡超过 ${limit.conclusion} 张`;
-    }
-    if (name === "InsightCard" && props.level === "major" && this.counts.major >= limit.major) {
-      return `重要观点卡超过 ${limit.major} 张`;
-    }
-    if (name === "ExpandChoice" && this.counts.expandChoice >= limit.expandChoice) {
-      return limit.expandChoice === 0 ? "展开轮不允许展开方向卡" : "展开方向卡超过 1 张";
-    }
-    if (name === "FollowUp" && this.counts.followUp >= limit.followUp) {
-      return "追问推荐卡超过 1 张";
-    }
-    return null;
-  }
-
-  private count(name: AnswerComponent, props: { level?: string }): void {
-    const spec = ANSWER_CATALOG[name];
-    if (spec.zone === "evidence") {
-      this.counts.evidence += 1;
-    }
-    if (spec.zone === "conclusion") {
-      this.counts.conclusion += 1;
-      if (props.level === "major") {
-        this.counts.major += 1;
-      }
-    }
-    if (name === "ExpandChoice") {
-      this.counts.expandChoice += 1;
-    }
-    if (name === "FollowUp") {
-      this.counts.followUp += 1;
-    }
   }
 
   private reject(surfaceId: string, reason: string): AnswerEvent {

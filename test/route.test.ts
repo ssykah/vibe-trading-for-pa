@@ -587,7 +587,7 @@ root = InsightCard("normal", "订单景气", "产能紧张 [[sector:A股半导�
 </a2ui>
 <a2ui>
 surface("a3")
-root = InsightCard("normal", "编造依据", "依据 [[stock:999999]]")
+root = MoverBoard("编造依据", ["stock:999999"])
 </a2ui>
 <a2ui>
 surface("a4")

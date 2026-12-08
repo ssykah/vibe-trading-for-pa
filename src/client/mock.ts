@@ -35,6 +35,7 @@ export function mockApi(): ClientApi {
     graph: async () => fixtureGraph,
     capture: async (_generation, holding) => fixtureCapture(holding),
     stock: async (code) => fixtureDetail(code),
+    indexCandle: async (code) => candleOf(code),
     searchStock: async (query) => fixtureStock.filter((item) => item.code.includes(query) || item.name.includes(query)),
     status: async () => ({
       running: false,
@@ -210,7 +211,7 @@ export function mockApi(): ClientApi {
       events.push(sse_card("a5", "DataTable", data_table));
       events.push(sse_card("a6", "LineChart", line_chart));
       events.push(sse_card("a7", "InsightCard", insight_major));
-      events.push(sse_event("reject", JSON.stringify({ surfaceId: "a8", reason: "论据模块超过 3 个" })));
+      events.push(sse_event("reject", JSON.stringify({ surfaceId: "a8", reason: "编号不在本轮上下文: stock:999999" })));
       if (!body.expand) {
         events.push(sse_card("a9", "ExpandChoice", expand_choice));
       }

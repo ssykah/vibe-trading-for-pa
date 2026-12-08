@@ -1,11 +1,17 @@
 // 卡片化回答的系统提示词。固定文本、组件签名与本轮模式说明在这里拼接。
-import { ZONE_LIMIT, type TurnMode } from "../../shared/answer-catalog.js";
+import type { TurnMode } from "../../shared/answer-catalog.js";
+
+// 数量上限只写入提示词，作为模型书写建议，服务端不做拦截
+const TURN_LIMIT: Record<TurnMode, { evidence: number; conclusion: number; major: number }> = {
+  ask: { evidence: 3, conclusion: 4, major: 2 },
+  expand: { evidence: 6, conclusion: 6, major: 2 },
+};
 
 /**
  * 生成问答系统提示词
  *
  * 固定文本说明回答范式与书写规则，组件签名由 A2UI 处理器根据组件目录生成，
- * 本轮模式说明区分提问轮与展开轮。数量上限从 ZONE_LIMIT 读取。
+ * 本轮模式说明区分提问轮与展开轮。数量上限写在固定文本里，只作为书写建议。
  *
  * :param mode: 提问轮或展开轮。
  * :param snippet: A2UI 处理器生成的 Express 语法与组件签名。
@@ -13,7 +19,7 @@ import { ZONE_LIMIT, type TurnMode } from "../../shared/answer-catalog.js";
  * :return: 完整的系统提示词。
  */
 export function answerPrompt(mode: TurnMode, snippet: string, webCount: number): string {
-  const limit = ZONE_LIMIT[mode];
+  const limit = TURN_LIMIT[mode];
   const fixed = `你是线索墙问答助手。你会收到一份由线索墙节点组成的上下文，每个节点后有 [[节点编号]]。只使用上下文中的信息回答。
 
 回答由四个区域组成：引言、论据、结论、引导。先摆数据，再给结论。

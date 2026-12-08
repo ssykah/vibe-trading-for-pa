@@ -36,7 +36,7 @@ export const MoverSchema = z.object({
 
 export const MoverBoardModel = z.object({
   title: z.string().describe("标题，不超过 12 字"),
-  ids: z.array(z.string()).min(1).max(40).describe("1 到 40 个 stock、index 或 sector 节点编号，逐字照抄上下文中的编号"),
+  ids: z.array(z.string()).min(1).describe("1 到 40 个 stock、index 或 sector 节点编号，逐字照抄上下文中的编号"),
 });
 
 export const MoverBoardWire = z.object({
@@ -69,7 +69,7 @@ export const StockTickerWire = z.object({
 });
 
 export const StatGroupModel = z.object({
-  keys: z.array(z.enum(STAT_KEYS)).min(2).max(6).describe("从 breadth、turnover、limitUp、limitDown、limitBreak、mainNet、north 中选 2 到 6 个"),
+  keys: z.array(z.enum(STAT_KEYS)).min(2).describe("从 breadth、turnover、limitUp、limitDown、limitBreak、mainNet、north 中选 2 到 6 个"),
 });
 
 export const StatGroupWire = z.object({
@@ -90,8 +90,8 @@ export const DataTableModel = z.object({
     key: z.string(),
     label: z.string(),
     format: z.enum(TABLE_FORMATS),
-  })).min(2).max(5).describe("2 到 5 列，format 为 text、pct 或 num"),
-  rows: z.array(z.record(z.string(), z.union([z.string(), z.number()]))).min(1).max(12)
+  })).min(2).describe("2 到 5 列，format 为 text、pct 或 num"),
+  rows: z.array(z.record(z.string(), z.union([z.string(), z.number()]))).min(1)
     .describe("1 到 12 行，键与列的 key 对应；text 列可以带 [[编号]]"),
 });
 
@@ -99,8 +99,8 @@ export const DataTableWire = DataTableModel;
 
 export const LineChartModel = z.object({
   title: z.string().describe("标题"),
-  ids: z.array(z.string()).min(1).max(3).describe("1 到 3 个 stock 或 index 节点编号"),
-  days: z.union([z.literal(20), z.literal(60)]).describe("区间长度，20 或 60 个交易日"),
+  ids: z.array(z.string()).min(1).describe("1 到 3 个 stock 或 index 节点编号"),
+  days: z.number().int().positive().describe("区间长度，单位为交易日，常用 20 或 60"),
 });
 
 export const LineChartWire = z.object({
@@ -119,7 +119,7 @@ export const NewsListModel = z.object({
   items: z.array(z.object({
     id: z.string(),
     take: z.string().optional(),
-  })).min(1).max(8).describe("1 到 8 条新闻，id 为 news 节点编号，take 为一句不超过 30 字的看法，可省略"),
+  })).min(1).describe("1 到 8 条新闻，id 为 news 节点编号，take 为一句不超过 30 字的看法，可省略"),
 });
 
 export const NewsListWire = z.object({
@@ -148,13 +148,13 @@ export const ExpandChoiceModel = z.object({
   options: z.array(z.object({
     label: z.string(),
     query: z.string(),
-  })).min(2).max(4).describe("2 到 4 个方向；label 不超过 16 字，query 不超过 30 字，是联网搜索关键词"),
+  })).min(2).describe("2 到 4 个方向；label 不超过 16 字，query 不超过 30 字，是联网搜索关键词"),
 });
 
 export const ExpandChoiceWire = ExpandChoiceModel;
 
 export const FollowUpModel = z.object({
-  items: z.array(z.string()).min(1).max(3).describe("1 到 3 个具体问题，每个不超过 24 字"),
+  items: z.array(z.string()).min(1).describe("1 到 3 个具体问题，每个不超过 24 字"),
 });
 
 export const FollowUpWire = FollowUpModel;
@@ -245,19 +245,6 @@ export const ANSWER_CATALOG: { [K in AnswerComponent]: ComponentSpec<ModelProps[
     model: FollowUpModel,
     wire: FollowUpWire,
   },
-};
-
-export interface ZoneLimit {
-  evidence: number;
-  conclusion: number;
-  major: number;
-  expandChoice: number;
-  followUp: number;
-}
-
-export const ZONE_LIMIT: Record<TurnMode, ZoneLimit> = {
-  ask: { evidence: 3, conclusion: 4, major: 2, expandChoice: 1, followUp: 1 },
-  expand: { evidence: 6, conclusion: 6, major: 2, expandChoice: 0, followUp: 1 },
 };
 
 export type WireCard = { [K in AnswerComponent]: { component: K; props: WireProps[K] } }[AnswerComponent];

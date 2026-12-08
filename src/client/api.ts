@@ -1,6 +1,6 @@
 import { createParser } from "eventsource-parser";
 import { wireOf, type AnswerComponent, type WebSource, type WireCard } from "../shared/answer-catalog.js";
-import type { Capture, KnowledgeGraph, RenderedContext, Stock, StockDetail } from "../shared/model.js";
+import type { Candle, Capture, KnowledgeGraph, RenderedContext, Stock, StockDetail } from "../shared/model.js";
 
 export interface ChatBody {
   generation: number;
@@ -199,6 +199,21 @@ export const liveApi = {
       throw new Error(await readError(response));
     }
     return response.json() as Promise<StockDetail>;
+  },
+  /**
+   * 按需读取指数日 K
+   *
+   * :param code: 带市场后缀的指数代码。
+   * :param generation: 快照版本号。
+   * :return: 合并实时行情后的指数日 K，实时请求失败时为历史日 K。
+   * :raises Error: 响应非 2xx 时抛出，消息为服务端错误文本。
+   */
+  async indexCandle(code: string, generation: number): Promise<Candle[]> {
+    const response = await fetch(`/api/index/${encodeURIComponent(code)}/candles?generation=${generation}`);
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+    return response.json() as Promise<Candle[]>;
   },
   async searchStock(query: string): Promise<Stock[]> {
     const response = await fetch(`/api/stock-search?q=${encodeURIComponent(query)}`);

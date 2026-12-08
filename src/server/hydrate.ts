@@ -88,19 +88,6 @@ function boardOf(node: GraphNode, snapshot: Snapshot): BoardOhlc | null {
   return null;
 }
 
-function assertRefs(text: string | undefined, source: AnswerSource): void {
-  if (text === undefined) {
-    return;
-  }
-  const web = new Set<string>(source.web.map((item) => item.id));
-  for (const match of text.matchAll(/\[\[([^\]]+)\]\]/g)) {
-    const id = match[1]!;
-    if (!source.node.has(asNodeId(id)) && !web.has(id)) {
-      throw new HydrateReject(`编号不在本轮上下文: ${id}`);
-    }
-  }
-}
-
 function moverOf(node: GraphNode, snapshot: Snapshot): Mover | null {
   const body = node.body;
   if (body.kind === "stock") {
@@ -205,7 +192,6 @@ function absolute_change_of(price: number | null, change_pct: number | null): nu
 }
 
 async function stock_ticker_of(props: ModelProps["StockTicker"], source: AnswerSource): Promise<WireProps["StockTicker"]> {
-  assertRefs(props.note, source);
   const node = source.node.get(asNodeId(props.nodeId));
   if (!node) {
     throw new HydrateReject(`编号不在本轮上下文: ${props.nodeId}`);
@@ -330,23 +316,7 @@ function stat_group_of(props: ModelProps["StatGroup"], source: AnswerSource): Wi
   };
 }
 
-function dataTableOf(props: ModelProps["DataTable"], source: AnswerSource): WireProps["DataTable"] {
-  const keys = props.columns.map((column) => column.key);
-  for (const row of props.rows) {
-    for (const key of keys) {
-      if (!(key in row)) {
-        throw new HydrateReject(`DataTable 行缺少列 ${key}`);
-      }
-    }
-    for (const column of props.columns) {
-      if (column.format !== "text" && typeof row[column.key] !== "number") {
-        throw new HydrateReject(`DataTable 列 ${column.key} 需要数字`);
-      }
-      if (column.format === "text") {
-        assertRefs(String(row[column.key]), source);
-      }
-    }
-  }
+function dataTableOf(props: ModelProps["DataTable"]): WireProps["DataTable"] {
   return props;
 }
 
@@ -393,7 +363,6 @@ async function line_chart_of(props: ModelProps["LineChart"], source: AnswerSourc
 
 function newsListOf(props: ModelProps["NewsList"], source: AnswerSource): WireProps["NewsList"] {
   const items = props.items.map((item) => {
-    assertRefs(item.take, source);
     const node = source.node.get(asNodeId(item.id));
     if (!node || node.body.kind !== "news") {
       throw new HydrateReject(`新闻编号不在本轮上下文: ${item.id}`);
@@ -412,51 +381,15 @@ function newsListOf(props: ModelProps["NewsList"], source: AnswerSource): WirePr
   return { title: props.title, items };
 }
 
-function insightCardOf(props: ModelProps["InsightCard"], source: AnswerSource): WireProps["InsightCard"] {
-  const titleLimit = props.level === "minor" ? 30 : 20;
-  if (props.title.length > titleLimit) {
-    throw new HydrateReject(`InsightCard 标题超过 ${titleLimit} 字`);
-  }
-  if (props.level === "minor") {
-    if (props.text !== undefined && props.text !== "") {
-      throw new HydrateReject("minor 观点卡不写正文");
-    }
-    return { level: props.level, title: props.title };
-  }
-  if (!props.text || props.text.length > 60) {
-    throw new HydrateReject("InsightCard 正文缺失或超过 60 字");
-  }
-  if (!/\[\[[^\]]+\]\]/.test(props.text)) {
-    throw new HydrateReject("InsightCard 正文缺少编号");
-  }
-  assertRefs(props.text, source);
+function insightCardOf(props: ModelProps["InsightCard"]): WireProps["InsightCard"] {
   return props;
 }
 
 function expandChoiceOf(props: ModelProps["ExpandChoice"]): WireProps["ExpandChoice"] {
-  if (!props.intro.startsWith("我将从下面几个方向展开分析")) {
-    throw new HydrateReject("ExpandChoice intro 格式不符");
-  }
-  if (props.intro.length > 40) {
-    throw new HydrateReject("ExpandChoice intro 超过 40 字");
-  }
-  for (const option of props.options) {
-    if (option.label.length > 16) {
-      throw new HydrateReject("ExpandChoice label 超过 16 字");
-    }
-    if (option.query.length > 30) {
-      throw new HydrateReject("ExpandChoice query 超过 30 字");
-    }
-  }
   return props;
 }
 
 function followUpOf(props: ModelProps["FollowUp"]): WireProps["FollowUp"] {
-  for (const item of props.items) {
-    if (item.length > 24) {
-      throw new HydrateReject("FollowUp 问题超过 24 字");
-    }
-  }
   return props;
 }
 
@@ -464,10 +397,10 @@ export const HYDRATE: { [K in keyof ModelProps]: (props: ModelProps[K], source: 
   MoverBoard: async (props, source) => moverBoardOf(props, source),
   StockTicker: async (props, source) => stock_ticker_of(props, source),
   StatGroup: async (props, source) => stat_group_of(props, source),
-  DataTable: async (props, source) => dataTableOf(props, source),
+  DataTable: async (props) => dataTableOf(props),
   LineChart: async (props, source) => line_chart_of(props, source),
   NewsList: async (props, source) => newsListOf(props, source),
-  InsightCard: async (props, source) => insightCardOf(props, source),
+  InsightCard: async (props) => insightCardOf(props),
   ExpandChoice: async (props) => expandChoiceOf(props),
   FollowUp: async (props) => followUpOf(props),
 };

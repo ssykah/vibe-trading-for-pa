@@ -116,3 +116,74 @@ export class QuoteCache {
     return result;
   }
 }
+
+/**
+ * 合并指数历史日 K 与实时日 K
+ *
+ * 同一交易日由实时记录替换，结果按日期升序排列。实时记录缺少涨跌幅时，
+ * 使用前一交易日收盘价计算；没有前一交易日时保留上游提供的涨跌幅。
+ *
+ * :param history: 快照中按日期升序排列的历史日 K。
+ * :param realtime: 当前交易日的实时日 K，通常最多一条。
+ * :return: 合并后的新数组，不修改输入数组。
+ *
+ * Sample 输入：``history=[{time: '2026-12-07', close: 100}], realtime=[{time: '2026-12-08', close: 102, changePct: null}]``
+ * Sample 输出：``[{time: '2026-12-07', close: 100}, {time: '2026-12-08', close: 102, changePct: 2}]``
+ */
+export function mergeIndexCandle(history: Candle[], realtime: Candle[]): Candle[] {
+  const byTime = new Map<string, Candle>();
+  for (const row of [...history, ...realtime]) {
+    const previous = byTime.get(row.time);
+    byTime.set(row.time, {
+      ...row,
+      changePct: row.changePct ?? previous?.changePct ?? null,
+    });
+  }
+  const ordered = [...byTime.values()].sort((left, right) => left.time.localeCompare(right.time));
+  let previousClose: number | null = null;
+  return ordered.map((row) => {
+    const changePct = previousClose === null || previousClose === 0
+      ? row.changePct
+      : Math.round((row.close - previousClose) / previousClose * 10000) / 100;
+    previousClose = row.close;
+    return { ...row, changePct };
+  });
+}
+
+/**
+ * 按需读取指数日 K，实时请求失败时读取历史日 K
+ *
+ * 实时请求成功时使用快照历史补齐此前交易日。实时请求失败时重新调用历史接口，
+ * 历史接口的错误继续向上抛出，避免把连续上游故障伪装成正常行情。
+ *
+ * :param ftshare: FTShare 客户端。
+ * :param code: 带市场后缀的指数代码。
+ * :param history: 当前快照中的指数历史日 K。
+ * :param day: 历史回退最多返回的日 K 根数。
+ * :param now: 当前毫秒时间戳读取函数，默认使用 Date.now。
+ * :return: 按交易日升序排列的指数日 K。
+ * :raises Error: 历史日 K 请求或解析失败时抛出。
+ *
+ * Sample 输入：``code='000300.SH', history=[], day=60``
+ * Sample 输出：``[{symbol: '000300.SH', time: '2026-12-08', open: 4561.9861, close: 4625.0862}]``
+ */
+export async function loadIndexCandle(
+  ftshare: FtshareClient,
+  code: string,
+  history: Candle[],
+  day: number,
+  now: () => number = () => Date.now(),
+): Promise<Candle[]> {
+  let realtime: Candle[];
+  try {
+    const loaded = await ftshare.getIndexRealtimeCandles([code]);
+    realtime = loaded.get(code) ?? [];
+  } catch (cause) {
+    console.warn(`指数 ${code} 实时日 K 请求失败，改用历史日 K`, cause);
+    const until = now();
+    const since = until - day * 3 * 86400000;
+    const fallback = await ftshare.getIndexCandles([code], since, until, day);
+    return fallback.get(code) ?? [];
+  }
+  return mergeIndexCandle(history, realtime);
+}

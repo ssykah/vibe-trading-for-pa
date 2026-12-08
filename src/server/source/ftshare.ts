@@ -24,6 +24,15 @@ const envelopeSchema = z.object({
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 const RETRY_MAX_ATTEMPT = 3;
 const RETRY_BASE_DELAY_MS = 1000;
+const INDEX_MARKET_ALIAS: Record<string, string> = {
+  SH: "SH",
+  XSHG: "SH",
+  SZ: "SZ",
+  XSHE: "SZ",
+  BJ: "BJ",
+  BJSE: "BJ",
+  CSI: "CSI",
+};
 
 const sectorRowSchema = z.object({
   sector_name: z.string().optional(),
@@ -243,6 +252,17 @@ function withMarketSuffix(code: string): string {
     return `${code}.SZ`;
   }
   throw new Error(`无法从股票代码推断市场: ${code}`);
+}
+
+/**
+ * 把指数代码的不同市场后缀转换成同一匹配键
+ *
+ * :param symbol: 带市场后缀的指数代码。
+ * :return: 由六位代码和统一市场后缀组成的匹配键。
+ */
+function indexSymbolKey(symbol: string): string {
+  const [code = "", suffix = ""] = symbol.split(".");
+  return `${code}.${INDEX_MARKET_ALIAS[suffix] ?? suffix}`;
 }
 
 /**
@@ -906,6 +926,35 @@ export class FtshareClient {
       return [symbol, candleRowsOf(symbol, rows)] as const;
     }));
     return new Map(entries);
+  }
+
+  /**
+   * 读取多个指数当前交易日的实时日 K
+   *
+   * 上游按输入顺序返回带 items 的分组，市场短后缀可能转换为长后缀。
+   * 返回时统一恢复成调用方传入的代码，空 items 对应空数组。
+   *
+   * :param symbolList: 带市场后缀的指数代码列表。
+   * :return: 键为调用方指数代码，值为当前交易日的实时日 K。
+   * :raises FtshareError: 上游返回错误状态或业务错误码时抛出。
+   * :raises Error: 网络请求、响应结构或日 K 字段解析失败时抛出。
+   */
+  async getIndexRealtimeCandles(symbolList: string[]): Promise<Map<string, Candle[]>> {
+    if (symbolList.length === 0) {
+      return new Map();
+    }
+    const data = await this.get("/api/v4/market/data/index-realtime-day-kline", {
+      symbols: symbolList.join(","),
+    });
+    const grouped = groupCandleRows(data);
+    const rowsByKey = new Map<string, unknown[]>();
+    for (const [symbol, rows] of grouped) {
+      rowsByKey.set(indexSymbolKey(symbol), rows);
+    }
+    return new Map(symbolList.map((symbol) => [
+      symbol,
+      candleRowsOf(symbol, rowsByKey.get(indexSymbolKey(symbol)) ?? []),
+    ]));
   }
 
   /**

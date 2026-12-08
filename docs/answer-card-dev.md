@@ -9,7 +9,7 @@
 | 文件 | 改动 |
 | --- | --- |
 | `package.json`、`package-lock.json` | 增加 `@a2ui/agent@0.3.0`、`@a2ui/web_core@0.17.0`，用 `npm install` 写入锁文件 |
-| `src/shared/answer-catalog.ts` | 新文件。`AnswerComponent`、`AnswerZone`、`TurnMode`、`ComponentSpec`、`ANSWER_CATALOG`、`ZONE_LIMIT`、`WireCard`、`AnswerPart`、`WebSource`、`layoutOf`，以及 `MOVER_BOUND`（三类节点的分档阈值）与 `limitPctOf`（涨跌停幅度推算） |
+| `src/shared/answer-catalog.ts` | 新文件。`AnswerComponent`、`AnswerZone`、`TurnMode`、`ComponentSpec`、`ANSWER_CATALOG`、`WireCard`、`AnswerPart`、`WebSource`、`layoutOf`，以及 `MOVER_BOUND`（三类节点的分档阈值）与 `limitPctOf`（涨跌停幅度推算） |
 | `src/client/theme.css` | 增加 `--alert` |
 
 `ANSWER_CATALOG` 中每个组件的 `model` schema 按 `docs/answer-card.md` 组件目录的参数顺序定义字段，字段顺序就是 Express 位置参数顺序。`description` 写入组件用途与字数限制，提示词从这里生成。
@@ -48,8 +48,8 @@
 
 | 文件 | 改动 |
 | --- | --- |
-| `src/server/hydrate.ts` | 新文件。`HydrateReject` 与 `HYDRATE` 九项。数据型组件按 `docs/answer-card.md` 的填充规则读取 `AnswerSource`；编号不在 `source.node` 中时抛出 `HydrateReject`；InsightCard、DataTable、ExpandChoice、FollowUp 只做字数与结构校验后原样返回 |
-| `src/server/answer.ts` | 新文件。`AnswerStream`：内部持有 `processor.openStream({afterRejectedBlock: "continue"})`；文本部件直接产出 `message` 事件；`a2ui` 部件取出根组件，先按 `ZONE_LIMIT[mode]` 计数校验，再执行 `HYDRATE`，成功后替换根组件属性并产出 `a2ui` 事件；`ErrorPart`、规则违反与 `HydrateReject` 产出 `reject` 事件并 `console.warn`；`raw` 累积全部输入 |
+| `src/server/hydrate.ts` | 新文件。`HydrateReject` 与 `HYDRATE` 九项。数据型组件按 `docs/answer-card.md` 的填充规则读取 `AnswerSource`；编号不在 `source.node` 中时抛出 `HydrateReject`；InsightCard、DataTable、ExpandChoice、FollowUp 原样返回 |
+| `src/server/answer.ts` | 新文件。`AnswerStream`：内部持有 `processor.openStream({afterRejectedBlock: "continue"})`；文本部件直接产出 `message` 事件；`a2ui` 部件取出根组件，执行 `HYDRATE`，成功后替换根组件属性并产出 `a2ui` 事件；`ErrorPart`、结构不合法与 `HydrateReject` 产出 `reject` 事件并 `console.warn`；`raw` 累积全部输入 |
 
 部件按到达顺序串行处理：前一个部件的填充完成之前，后一个部件不产出事件，保证文本与卡片的相对顺序。
 
@@ -62,7 +62,7 @@
 1. 九个组件各一块，断言事件顺序、线路参数通过 `wire` schema 解析。
 2. MoverBoard 分档：strong、notable、calm、missing 各至少一只，三类节点各一组，涨停判定。
 3. LineChart 一条线为价格，多条线为起点为 0 的累计涨跌幅，线路参数使用扁平日期数据。
-4. 编号不在点亮集合、提问轮第 4 个论据模块、第 3 张 major、展开轮的 ExpandChoice，各产出一个 `reject`，其余块不受影响。
+4. 数据型卡片引用的编号不在点亮集合时产出一个 `reject`，其余块不受影响；超出提示词建议数量的模块照常产出。
 5. Express 语法错误的块产出 `reject`，后续块照常产出。
 6. `raw` 与输入全文一致。
 
@@ -72,7 +72,7 @@
 
 | 文件 | 改动 |
 | --- | --- |
-| `src/server/prompt/answer.ts` | 新文件。`answerPrompt(mode, snippet, webCount)` 拼接固定文本、`snippet` 与本轮模式说明，数量上限从 `ZONE_LIMIT` 读取。固定文本与示例见 `docs/answer-card.md` 的「提示词设计」 |
+| `src/server/prompt/answer.ts` | 新文件。`answerPrompt(mode, snippet, webCount)` 拼接固定文本、`snippet` 与本轮模式说明，数量上限写在固定文本里。固定文本与示例见 `docs/answer-card.md` 的「提示词设计」 |
 | `src/server/llm.ts` | `streamAnswer(system, context, question, history)` 增加 `system` 参数，删除内置的系统提示词 |
 | `src/server/app.tsx` | `chatSchema` 增加 `expand: {origin: string, query: string}` 可选字段；启动时用 `catalogDocOf()` 构造一次 `A2uiGenerator`；问答路由按「调用方视角」的流程发送 `context`、`web`、`message`、`a2ui`、`reject`、`raw`、`done`；`/llms.txt` 说明新事件与 `expand` |
 
@@ -132,7 +132,7 @@
 | 文件 | 覆盖内容 |
 | --- | --- |
 | `test/answer-catalog.test.ts` | 目录转 catalog、九个组件编译、`layoutOf`、`limitPctOf` |
-| `test/answer-stream.test.ts` | 编译、规则校验、填充、拒绝、事件顺序、`raw` |
+| `test/answer-stream.test.ts` | 编译、结构校验、填充、拒绝、事件顺序、`raw` |
 | `test/route.test.ts` | 问答 SSE 事件序列、展开轮联网资料、配置项 |
 | `test/chat-reasoning.test.ts` | 系统提示词内容 |
 | `test/chat-stream.test.ts` | `read_answer_stream` |

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { RefObject } from "preact";
 import { EDGE_KIND, NODE_KIND } from "../../shared/graph-kind.js";
 import { extractStockCodes } from "../../shared/codes.js";
-import type { ChatTurn, GraphNode, NodeId, NodeKind, RenderedContext, Stock, StockDetail } from "../../shared/model.js";
+import type { Candle, ChatTurn, GraphNode, NodeId, NodeKind, RenderedContext, Stock, StockDetail } from "../../shared/model.js";
 import { read_answer_stream, type ChatBody } from "../api.js";
 import { AnswerView, type ChatMessage, type ChatMessageState } from "../answer/answer-view.js";
 import { CandleChart } from "../chart/candle-chart.js";
@@ -1191,12 +1191,13 @@ export function NodeHoverCard() {
 /**
  * 把节点正文转换为详情抽屉与悬停卡的可读文本
  *
- * 市场、指数、行业、排行和事件直接读取节点已有字段，不发起额外请求。
+ * 市场、行业、排行和事件直接读取节点已有字段。指数详情可以传入按需加载的日 K。
  *
  * :param node: 当前线索墙节点。
+ * :param index_candle: 指数详情按需加载的日 K；未传入时读取节点快照。
  * :return: 保留字段标签与换行的纯文本，无正文字段时返回节点标题。
  */
-function body_text(node: GraphNode): string {
+function body_text(node: GraphNode, index_candle?: Candle[]): string {
   const body = node.body;
   if (body.kind === "news") {
     return [
@@ -1305,7 +1306,7 @@ function body_text(node: GraphNode): string {
         ? `${body.name} ${body.code}\n${format_number(point.close)} 点 ${point.closed ? "收盘点位" : "最新点位"}，涨跌幅 ${format_percent(point.changePct)}，截至 ${point.asOf}。`
         : `${body.name} ${body.code}\n暂无指数点位。`;
     }
-    const recent = body.candles.slice(-5);
+    const recent = (index_candle ?? body.candles).slice(-5);
     if (recent.length === 0) {
       return `${body.name} ${body.code}\n暂无指数日 K。`;
     }
@@ -1407,11 +1408,13 @@ export function Detail() {
   const current = target.value;
   const graph_now = merged.value;
   const [stock, set_stock] = useState<StockDetail | null>(null);
+  const [index_candle, set_index_candle] = useState<Candle[] | null>(null);
   const node = current?.kind === "node" ? graph_now?.node.find((item) => item.id === current.id) ?? null : null;
   const edge = current?.kind === "edge" ? graph_now?.edge.find((item) => item.id === current.id) : null;
   const open = panelOpen.value.detail && current !== null;
   const ref = use_popover_layer(open, () => closePanel("detail"));
   const stock_body = node !== null && node.body.kind === "stock" ? node.body : null;
+  const index_body = node !== null && node.body.kind === "index" && "candles" in node.body ? node.body : null;
   const quote = stock_body ? quoteByCode.value.get(stock_body.code) : undefined;
   const price = quote?.close ?? stock_body?.quote?.price ?? null;
   const change = quote?.changePct ?? stock_body?.quote?.changePct ?? null;
@@ -1428,6 +1431,28 @@ export function Detail() {
       errorText.value = cause instanceof Error ? cause.message : String(cause);
     });
   }, [node?.id]);
+
+  useEffect(() => {
+    if (index_body === null || !graph.value) {
+      set_index_candle(null);
+      return;
+    }
+    let active = true;
+    const generation = graph.value.generation;
+    set_index_candle(null);
+    void api.value.indexCandle(index_body.code, generation).then((rows) => {
+      if (active) {
+        set_index_candle(rows);
+      }
+    }).catch((cause: unknown) => {
+      if (active) {
+        errorText.value = cause instanceof Error ? cause.message : String(cause);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [node?.id, graph.value?.generation]);
 
   return (
     <aside
@@ -1463,8 +1488,9 @@ export function Detail() {
               </div>
             </>
           ) : null}
-          <pre class="drawer-text">{body_text(node)}</pre>
+          <pre class="drawer-text">{body_text(node, index_candle ?? undefined)}</pre>
           {stock ? <CandleChart candle={stock.candle} /> : null}
+          {index_body ? <CandleChart candle={index_candle ?? index_body.candles} /> : null}
           {stock_body ? <p class="reason">申万：{stock?.swPath.map((item) => item.name).join(" › ") ?? "加载中…"}</p> : null}
           <div class="drawer-actions">
             <button

@@ -230,11 +230,10 @@ function processor() {
 
 async function run(
   input: string,
-  mode: "ask" | "expand" = "ask",
   web: AnswerSource["web"] = [],
   source_override?: AnswerSource,
 ): Promise<AnswerEvent[]> {
-  const stream = new AnswerStream(processor(), source_override ?? source(web), mode);
+  const stream = new AnswerStream(processor(), source_override ?? source(web));
   const events: AnswerEvent[] = [];
   for (const ch of input) {
     for await (const event of stream.feed(ch)) {
@@ -290,7 +289,7 @@ root = InsightCard("major", "小盘普跌延续", "上涨家数占比仅 8.24% [
 <a2ui>
 surface("a8")
 root = FollowUp(["中芯国际能否守住 MA20"])
-</a2ui>`, "expand");
+</a2ui>`);
     expect(events[0]).toEqual({ event: "message", data: "以" });
     expect(events.filter((event) => event.event === "reject")).toHaveLength(0);
     const list = cards(events);
@@ -346,7 +345,7 @@ root = FollowUp(["中芯国际能否守住 MA20"])
 <a2ui>
 surface("a1")
 root = InsightCard("major", "订单上修", "交付周期延长 [[web:1]]")
-</a2ui>`, "expand", [{
+</a2ui>`, [{
       id: "web:1",
       title: "订单上修",
       source: "媒体",
@@ -367,12 +366,52 @@ root = ExpandChoice("我将从下面几个方向展开分析", [{label: "验证�
     expect(cards(events).map((item) => item.card.component)).toEqual(["ExpandChoice"]);
   });
 
-  it("观点卡引用不在上下文的编号时被拒绝", async () => {
+  it("观点卡引用不在上下文的编号时照常显示", async () => {
     const events = await run(`<a2ui>
 surface("a1")
 root = InsightCard("normal", "编造依据", "依据 [[stock:999999]]")
 </a2ui>`);
-    expect(events.filter((event) => event.event === "reject")).toHaveLength(1);
+    expect(events.filter((event) => event.event === "reject")).toHaveLength(0);
+    expect(cards(events).map((item) => item.card.component)).toEqual(["InsightCard"]);
+  });
+
+  it("观点卡正文超过建议字数时照常显示", async () => {
+    const events = await run(`<a2ui>
+surface("a1")
+root = InsightCard("normal", "长正文", "这是一段明显超过六十个字的观点正文，用来确认服务端不再按提示词里的字数建议拒绝卡片，模型写多长就显示多长，不再因为字数被拦截 [[market:CN]]")
+</a2ui>`);
+    expect(events.filter((event) => event.event === "reject")).toHaveLength(0);
+    expect(cards(events)).toHaveLength(1);
+  });
+
+  it("追问问题超过建议字数时照常显示", async () => {
+    const events = await run(`<a2ui>
+surface("a1")
+root = FollowUp(["中芯国际在半导体板块整体回调的背景下还能不能守住二十日均线"])
+</a2ui>`);
+    expect(events.filter((event) => event.event === "reject")).toHaveLength(0);
+    expect(cards(events)).toHaveLength(1);
+  });
+
+  it("展开方向卡不按建议格式书写时照常显示", async () => {
+    const events = await run(`<a2ui>
+surface("a1")
+root = ExpandChoice("可以从这些方向继续", [{label: "国产光刻胶验证进度与相关公司订单变化", query: "光刻胶 验证 进展 订单 2026"}, {label: "订单变化", query: "光刻胶 订单"}])
+</a2ui>`);
+    expect(events.filter((event) => event.event === "reject")).toHaveLength(0);
+    expect(cards(events).map((item) => item.card.component)).toEqual(["ExpandChoice"]);
+  });
+
+  it("折线图使用任意交易日区间", async () => {
+    const events = await run(`<a2ui>
+surface("a1")
+root = LineChart("近 30 日", ["stock:688981"], 30)
+</a2ui>`);
+    const chart = cards(events)[0]?.card;
+    if (chart?.component !== "LineChart") {
+      throw new Error("LineChart 没有产出");
+    }
+    expect(chart.props).toMatchObject({ subtitle: "30 个交易日" });
   });
 
   it("StockTicker 在行情空值时保留空价格与涨跌", async () => {
@@ -385,7 +424,7 @@ root = InsightCard("normal", "编造依据", "依据 [[stock:999999]]")
     const events = await run(`<a2ui>
 surface("a1")
 root = StockTicker("stock:688981", _)
-</a2ui>`, "ask", [], custom);
+</a2ui>`, [], custom);
     const ticker = cards(events)[0]?.card;
     if (ticker?.component !== "StockTicker") {
       throw new Error("StockTicker 没有产出");
@@ -430,7 +469,7 @@ root = LineChart("上证指数", ["index:000001.SH"], 20)
     const events = await run(`<a2ui>
 surface("a1")
 root = LineChart("对比", ["stock:688981", "index:000001.SH"], 20)
-</a2ui>`, "ask", [], custom);
+</a2ui>`, [], custom);
     const chart = cards(events)[0]?.card;
     if (chart?.component !== "LineChart") {
       throw new Error("LineChart 没有产出");
@@ -457,7 +496,7 @@ root = MoverBoard("三类", ["stock:300750", "stock:688981", "index:000001.SH", 
     });
   });
 
-  it("第 3 张 major 观点卡被拒绝", async () => {
+  it("第 3 张 major 观点卡照常显示", async () => {
     const events = await run(`<a2ui>
 surface("a1")
 root = InsightCard("major", "结论一", "依据一 [[market:CN]]")
@@ -470,13 +509,32 @@ root = InsightCard("major", "结论二", "依据二 [[market:CN]]")
 surface("a3")
 root = InsightCard("major", "结论三", "依据三 [[market:CN]]")
 </a2ui>`);
-    const rejects = events.filter((event) => event.event === "reject");
-    expect(rejects).toHaveLength(1);
-    expect(JSON.parse(rejects[0]!.data)).toMatchObject({ surfaceId: "a3", reason: "重要观点卡超过 2 张" });
-    expect(cards(events)).toHaveLength(2);
+    expect(events.filter((event) => event.event === "reject")).toHaveLength(0);
+    expect(cards(events)).toHaveLength(3);
   });
 
-  it("编号不在上下文、超过区域上限、展开轮出现展开方向卡都只拒绝该块", async () => {
+  it("论据模块超过建议数量时照常显示", async () => {
+    const events = await run(`<a2ui>
+surface("a1")
+root = MoverBoard("涨跌", ["stock:688981"])
+</a2ui>
+<a2ui>
+surface("a2")
+root = MoverBoard("涨跌", ["stock:300750"])
+</a2ui>
+<a2ui>
+surface("a3")
+root = MoverBoard("涨跌", ["stock:600000"])
+</a2ui>
+<a2ui>
+surface("a4")
+root = MoverBoard("涨跌", ["stock:000001"])
+</a2ui>`);
+    expect(events.filter((event) => event.event === "reject")).toHaveLength(0);
+    expect(cards(events)).toHaveLength(4);
+  });
+
+  it("数据型卡片引用不在上下文的编号时只拒绝该块", async () => {
     const events = await run(`<a2ui>
 surface("a1")
 root = MoverBoard("涨跌", ["stock:999999"])
@@ -484,31 +542,20 @@ root = MoverBoard("涨跌", ["stock:999999"])
 <a2ui>
 surface("a2")
 root = MoverBoard("涨跌", ["stock:688981"])
-</a2ui>
-<a2ui>
-surface("a3")
-root = MoverBoard("涨跌", ["stock:300750"])
-</a2ui>
-<a2ui>
-surface("a4")
-root = MoverBoard("涨跌", ["stock:600000"])
-</a2ui>
-<a2ui>
-surface("a5")
-root = MoverBoard("涨跌", ["stock:000001"])
 </a2ui>`);
     const rejects = events.filter((event) => event.event === "reject");
-    expect(rejects).toHaveLength(2);
-    expect(cards(events)).toHaveLength(3);
+    expect(rejects).toHaveLength(1);
+    expect(JSON.parse(rejects[0]!.data)).toMatchObject({ surfaceId: "a1", reason: "编号不在本轮上下文: stock:999999" });
+    expect(cards(events)).toHaveLength(1);
   });
 
-  it("展开轮拒绝 ExpandChoice", async () => {
+  it("展开轮出现展开方向卡时照常显示", async () => {
     const events = await run(`<a2ui>
 surface("a1")
 root = ExpandChoice("我将从下面几个方向展开分析", [{label: "验证进度", query: "光刻胶 验证 进展"}, {label: "订单变化", query: "光刻胶 订单"}])
-</a2ui>`, "expand");
-    expect(events.filter((event) => event.event === "reject")).toHaveLength(1);
-    expect(cards(events)).toHaveLength(0);
+</a2ui>`);
+    expect(events.filter((event) => event.event === "reject")).toHaveLength(0);
+    expect(cards(events)).toHaveLength(1);
   });
 
   it("Express 语法错误的块被拒绝，后续块照常产出", async () => {
@@ -530,7 +577,7 @@ root = FollowUp(["中芯国际能否守住 MA20"])
 surface("a1")
 root = FollowUp(["中芯国际能否守住 MA20"])
 </a2ui>`;
-    const stream = new AnswerStream(processor(), source(), "ask");
+    const stream = new AnswerStream(processor(), source());
     for (const ch of input) {
       for await (const _event of stream.feed(ch)) {
         // 只关心 raw 累积
