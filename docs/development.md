@@ -72,6 +72,26 @@ npx tsx scripts/answer-eval.ts --base http://localhost:8000
 
 结果写入 `.scratch/answer-eval/<时间>.json`，并在终端打印中位数。验收指标见 `docs/answer-card.md`。
 
+## 真实搜索验证
+
+`scripts/news-search-eval.ts` 使用真实 FTShare、豆包搜索和方舟调用验证 `A股半导体`、`A股电力设备`、`A股医药生物` 三个板块。每个板块收集最近 10 条 fact、10 条 insight、高影响力 fact 和 insight 各 5 条及豆包语料，配合真实交易日历生成的时间文本生成 8 条搜索意图；每条意图请求 50 条新闻，复用 `filter_recent_news`、`merge_sector_candidate` 与两阶段标题打分，输出各板块前 3 条和全局结果。
+
+```sh
+set -a
+source .env
+set +a
+npm run news-eval
+```
+
+环境变量要求与本地启动相同：`FTSHARE_API_KEY`、`DOUBAO_SEARCH_API_KEY`、`ARK_API_KEY`。脚本本身不解析 `.env`，需要 shell 先导出。FTShare 请求节流由 `config.json` 的 `ftshare.minIntervalMs` 处理。运行耗时数分钟。
+
+数量结果口径：
+
+- 每条意图输出原始返回数量、`filter_recent_news` 筛选后数量（时间窗口、有效链接、标题补全与去重在同一方法内完成）、最终保留数量（最多 5 条）和请求失败数量。时间窗口为北京时间 09:00 前过去 8 小时、09:00 起过去 3 小时，基准时刻固定为脚本启动时刻，输出中标注当前北京时间和窗口小时数。
+- `FtshareClient.searchNews` 内部把最终失败降级为空数组并打印固定格式告警。脚本串行执行各条意图，在告警出口计数，据此区分请求失败与真实空结果；打分批次最终失败同样按告警计数。
+- 测试目标为每条意图至少 5 条有效新闻。数量不足时如实标记「未达测试目标」，保留实际结果，不扩大时间窗口，也不补充旧新闻。
+- 结果写入 `temp/news-search-eval/<时间>.json`，`temp/` 被 Git 忽略。
+
 ## 模拟界面
 
 不启动真实刷新，用内置的两个板块和两只股票看界面：
@@ -133,8 +153,8 @@ npm run deploy-config
 
 ## 编码规范
 
-- TypeScript 使用 camelCase。规格中的函数名保持 `listSector`、`runQuery`、`generateKeyword`。
+- TypeScript 使用 camelCase。规格中的函数名保持 `listSector`、`runQuery`、`generateSearchIntent`。
 - 注释使用中文。不写文件级 docstring，不写 shebang。
-- 出错就抛异常。上游 `code` 不为 200、HTTP 非 2xx、zod 解析失败时直接失败。板块语料、关键词新闻和豆包搜索超时时按空数组继续，避免单个板块中断整次刷新。
+- 出错就抛异常。上游 `code` 不为 200、HTTP 非 2xx、zod 解析失败时直接失败。板块语料、搜索意图新闻和豆包搜索超时时按空数组继续，避免单个板块中断整次刷新。
 - 三个密钥只在各自唯一模块读取。`src/client/` 禁止 `process.env` 和 `import.meta.env`。
 - 不使用 MiniSearch，不使用 Agent 框架编排工作流。

@@ -6,14 +6,14 @@
 
 - 应用运行在一个 Node.js 20 前台进程中，不包含数据库。
 - 应用目录只读。唯一可写位置是 `TMPDIR`，进程重启后其中的文件会丢失。
-- 不能单独部署后台任务。整点刷新放在同一个进程内。
+- 不能单独部署后台任务。定时刷新放在同一个进程内。
 - 浏览器直接读取的 JS、CSS 由进程从 `assets` 目录按 `/_assets/<version_id>/` 提供，HTML 由进程返回。
 
 缓存放在进程内存中。进程重启后重新向上游拉取并构建快照。
 
 ## 进程结构
 
-一个 Node.js 20 进程同时提供网页、整点调度和后台刷新。
+一个 Node.js 20 进程同时提供网页、定时调度和后台刷新。
 
 - 进程先在 `0.0.0.0:$PORT` 监听，再执行第一次数据准备。第一次准备完成前，`/portfolio` 与 `/portfolio.md` 返回 503 和「数据准备中」提示页，并带 `Retry-After`；`/` 返回带等待界面的主页，`/api/graph` 返回 503 JSON。第一次准备失败时进程以非零状态退出。
 - 后续刷新有三个来源。用户请求进入时，距上次刷新超过 `refreshOnRequestAfterMinute` 分钟就后台刷新一次。进程每 10 分钟检查一次北京时间，处理当前时间之前最近的固定时刻，每个时刻当天最多处理一次，且距上次刷新达到 `refreshScheduleMinGapMinute` 分钟才执行刷新，触发时间最多延迟 10 分钟。用户也可以点击刷新按钮，受 `refreshCooldownMinute` 冷却限制。
@@ -48,23 +48,23 @@ sequenceDiagram
 
 ## 刷新工作流
 
-`src/server/pipeline.ts` 自行编排，不使用 Agent 框架。关键词、板块内筛选、打分、补充查询规划与语料摘要使用 `llm.pipelineModel`。详细影响分析与行情复盘使用 `llm.analysisModel`。全部模型调用使用在线推理（常规）模式。一次刷新的步骤：
+`src/server/pipeline.ts` 自行编排，不使用 Agent 框架。搜索意图生成、两阶段标题打分、补充查询规划与语料摘要使用 `llm.pipelineModel`。详细影响分析与行情复盘使用 `llm.analysisModel`。全部模型调用使用在线推理（常规）模式。一次刷新的步骤：
 
 1. 基础数据分三个并发批次拉取。第一批并行拉取板块列表、全量股票列表、最近一个有数据的申万行业日期（当天收盘前接口返回空，向前最多查 10 天）、指数日 K、申万行业日行情、板块日线、前后三个月交易日历、市场快照、大盘资金流与全市场股票快照。第一批结束后先合并交易日历并计算交易日锚点，第二批按锚点并行拉取申万二三级行业、当日涨停、跌停、炸板、前一交易日涨停、热榜与北向。第三批并行拉取每个申万一级行业的成份股和全部申万行业的估值指标。单个行业内的成份股原始记录会重复且部分记录缺少二三级代码，`FtshareClient.listSwConstituent` 按股票代码合并时优先保留非空归属；`buildSnapshot` 跨行业汇总时按 `row.code` 直接写入 `stock` 映射，后写入的行业覆盖先写入的行业。最后把全量股票列表中尚未出现的代码补入 `stock`，申万字段为 null。
 2. 校验 `data/sector-map.json` 中的板块名都存在于板块列表。缺失时刷新失败。
 3. 用 `p-limit(pipeline.sectorConcurrency)` 并发处理每个板块，先做到板块内新闻筛选：
-   1. 收集语料：并行拉取五组数据。最近一天的板块事实最多 10 条，最近一天的板块洞察最多 20 条，影响力大于 90 的板块事实最多 5 条，影响力大于 90 的板块洞察最多 5 条，豆包搜索 `"<板块名> 最新"`。最近一天按自然日过滤。事实和洞察分别按发布时间倒序合并，有效日期排在未知日期之前。重复 id 保留较新版本，id 缺失时按标题去重。
-   2. 生成关键词：模型通过方舟 Responses API 的 `json_schema` 结构化输出，最多生成 `pipeline.keywordPerSector` 个关键词。提示词要求提炼核心矛盾时优先考虑最新事实和洞察。
-   3. 检索新闻：每个关键词做一次语义搜索，每次取前 2 条，时间窗口为最近 24 小时。与豆包结果合并后，本地按 `[start, end]` 再过滤，剔除无法解析时间和窗口外的新闻。豆包结果在生成关键词前也应用同一窗口规则。候选按发布时间倒序排列并按链接去重，链接为空时按标题去重。
-   4. 板块内筛选：候选已按发布时间倒序排列。模型用结构化输出从候选中选出最多 3 条，只返回 id，重要性相近时优先选择较新的新闻。
-4. 跨板块合并：同一新闻被多个板块选中时，按链接或标题合并成一条，保留发布时间较新的记录，并记录它所属的全部板块及对应关键词。
-5. 全局打分：把合并后的新闻按每 10 条一组交给模型，用结构化输出返回 id、分数和理由。每条新闻带它所属板块的关键词，评分按全局新闻键关联，避免不同新闻共用原始 id 时互相覆盖。相关度占 40 分，影响程度占 20 分，时效和新颖度占 30 分，来源权威度占 10 分。所有组打完后归并，按分数降序、发布时间降序、`key` 升序取前 30 条。
-6. 影响分析：每个板块按全局顺序筛选自己入选且进入全局前 30 的新闻。补充查询的事实和洞察复用同一合并规则，联网结果复用同一新闻窗口规则。影响分析的输出格式不限制，按 Markdown 原样保存。一个板块的新闻可能少于 3 条。
-7. 全部板块成功后构建新的 `Snapshot` 并替换 `current`。板块语料、关键词新闻和豆包搜索超时时按空数据继续，单个板块的超时不影响其它并行板块和下游步骤。关键词生成失败会让本次刷新失败；板块内筛选、打分、补充查询规划、语料摘要与影响分析失败时按空结果继续。板块列表、股票列表和申万行业属于基础数据，失败直接抛出。行情复盘 `reviewMarket` 只发起一次模型请求，不重试也不降级，失败同样中断刷新。刷新失败时不替换快照，错误记在内存中的刷新状态。`buildAnalysisData` 的解禁输入固定为空数组，解禁压力不来自刷新阶段。
+   1. 收集语料：并行拉取五组数据。最近一天的板块事实最多 10 条，最近一天的板块洞察最多 10 条，影响力大于 90 的板块事实最多 5 条，影响力大于 90 的板块洞察最多 5 条，豆包搜索 `"<板块名> 最新"`。最近一天按自然日过滤。事实和洞察分别按发布时间倒序合并，有效日期排在未知日期之前。重复 id 保留较新版本，id 缺失时按标题去重。
+   2. 生成搜索意图：模型通过方舟 Responses API 的 `json_schema` 结构化输出，固定生成 `pipeline.searchIntentPerSector` 条搜索意图。豆包语料仅用于生成搜索意图。
+   3. 检索新闻：每条搜索意图请求 `pipeline.newsPerSearchIntent` 条 FTShare 新闻。北京时间 09:00 前筛选过去 8 小时，09:00 起筛选过去 3 小时，剔除无效时间、未来新闻和空白链接，空白标题使用正文前 50 个字补全。每条意图按发布时间倒序并按链接去重后最多保留 `pipeline.candidatePerSearchIntent` 条，合并 8 条意图时再次按链接去重并保留全部搜索意图关联，每个板块最多 40 条候选。
+   4. 板块内标题打分：每条新闻的内容输入仅包含编号与标题，板块名称和关联搜索意图作为评分上下文，摘要、来源、发布时间、权威度和正文不作为新闻内容输入。候选按每 `pipeline.scoreBatchSize` 条一批分组，40 条候选最多 4 批，并行请求模型，结构化输出返回 id、分数和理由。相关度占 60 分，影响程度占 40 分。合并全部批次分数后按分数降序、发布时间降序、新闻键升序保留前 `pipeline.sectorNewsLimit` 条。
+4. 跨板块合并：同一新闻被多个板块选中时，按链接或标题合并成一条，保留发布时间较新的记录，并记录它所属的全部板块及对应搜索意图。
+5. 全局标题打分：合并后的新闻使用与板块内相同的标题打分规则，内容输入仅包含编号与标题，所属板块及搜索意图作为评分上下文，相关度占 60 分，影响程度占 40 分。按每 10 条一批并行请求模型，结构化输出返回 id、分数和理由，评分按全局新闻键关联，避免不同新闻共用原始 id 时互相覆盖。板块内与全局共用内部函数 `score_news_in_batch` 完成分批并行打分。所有批打完后归并，按分数降序、发布时间降序、`key` 升序取前 30 条。
+6. 影响分析：每个板块按全局顺序筛选自己入选且进入全局前 30 的新闻。补充查询的事实和洞察复用同一合并规则，联网结果复用同一动态新闻窗口。影响分析输入包含当前时间与交易时段上下文，输出格式不限制，按 Markdown 原样保存。一个板块的新闻可能少于 3 条。
+7. 全部板块成功后构建新的 `Snapshot` 并替换 `current`。板块语料、搜索意图新闻和豆包搜索超时时按空数据继续，单个板块的超时不影响其它并行板块和下游步骤。搜索意图生成失败会让本次刷新失败；板块内打分、全局打分、补充查询规划、语料摘要与影响分析失败时按空结果继续。板块列表、股票列表和申万行业属于基础数据，失败直接抛出。行情复盘 `reviewMarket` 只发起一次模型请求，不重试也不降级，失败同样中断刷新。刷新失败时不替换快照，错误记在内存中的刷新状态。`buildAnalysisData` 的解禁输入固定为空数组，解禁压力不来自刷新阶段。
 
 新闻和知识共用发布时间解析，支持 `YYYYMMDD`、带时区 ISO 和不带时区 ISO。不带时区的日期时间按 `Asia/Shanghai` 的 `+08:00` 解释。无效或缺失时间记为未知，新闻剔除未知时间，知识把未知时间排在有效日期之后。
 
-关键词、板块内筛选、打分、补充查询规划与语料摘要的模型输出都走 `json_schema` 结构化输出，并通过 zod 校验。关键词生成出现数量越界时本次刷新失败；板块内筛选、打分、补充查询规划与语料摘要出现未知 id、重复 id 或数量不一致时按空结果继续。
+搜索意图生成、标题打分、补充查询规划与语料摘要的模型输出都走 `json_schema` 结构化输出，并通过 zod 校验。搜索意图数量不为 8 时本次刷新失败；打分、补充查询规划与语料摘要出现未知 id、重复 id 或数量不一致时按空结果继续。
 
 上游与模型的重试规则：
 
@@ -77,15 +77,30 @@ sequenceDiagram
 flowchart TD
     A[拉取板块、申万、股票、成份股] --> B[校验映射表板块名]
     B --> C[五组语料并行收集]
-    C --> D[关键词结构化输出]
-    D --> E[每关键词取前2条，按窗口过滤并排序去重]
-    E --> F[板块内选至多3条]
+    C --> D[固定8条搜索意图结构化输出]
+    D --> E[每意图请求50条，动态窗口筛选后保留5条]
+    E --> F[合并去重至多40条候选，分批并行标题打分取前3]
     F --> G[跨板块按链接合并]
-    G --> H[每10条一组结构化打分]
+    G --> H[每10条一批并行标题打分]
     H --> I[按分数和时间取全局前30]
     I --> J[影响分析 Markdown]
     J --> K[替换 current]
 ```
+
+## 时间上下文与交易时段
+
+以服务端当前时间为准，`src/server/analysis.ts` 的 `trading_session_of` 按 `Asia/Shanghai` 的日期和时分判断交易时段，`systemContextOf` 生成包含 `YYYY-MM-DD HH:mm`、星期、是否交易日、交易时段、数据口径和交易日锚点的文本。前端设备时间不参与计算。
+
+| 时间范围 | 交易时段 | 数据口径 |
+|---|---|---|
+| 非交易日 | 非交易日 | 使用最近交易日的收盘数据 |
+| 交易日 09:30 前 | 盘前 | 忽略当日尚未产生的零值和占位数据，使用上一交易日的收盘数据 |
+| 09:30 至 11:30 | 上午盘中 | 使用当日实时数据，注明数据时刻 |
+| 11:30 至 13:00 | 午间休市 | 使用当日上午已经产生的数据，数据截至 11:30 |
+| 13:00 至 15:00 | 下午盘中 | 使用当日实时数据，注明数据时刻 |
+| 15:00 起 | 收盘后 | 使用当日收盘数据 |
+
+盘前和非交易日的交易日锚点指向实际使用的上一交易日或最近交易日。同一份时间文本传给搜索意图生成、板块影响分析和行情复盘；问答与 `POST /api/context` 每次请求按服务端当前时间重新计算。全量线索墙的 `KnowledgeGraph.systemContext` 由 `graphOf` 按快照生成时刻计算。外部 Agent 通过 `POST /api/context` 与页面 `pre#agent-context` 读取本次请求对应的北京时间和交易时段。
 
 ## 快照结构
 
@@ -95,7 +110,7 @@ flowchart TD
 |---|---|
 | `generation` | 快照版本号 |
 | `generatedAt` | 生成时间 |
-| `brief` | `Map<SectorName, SectorBrief>`，含关键词、事实、洞察、评分新闻、语料摘要与影响分析 |
+| `brief` | `Map<SectorName, SectorBrief>`，含搜索意图、事实、洞察、评分新闻、语料摘要与影响分析 |
 | `stock` | `Map<StockCode, Stock>` |
 | `stockByName` | `Map<string, StockCode>` |
 | `swToSector` | `Map<SwCode, SectorName[]>`，来自映射表 |
@@ -141,7 +156,7 @@ flowchart TD
 
 ## 线索墙结构
 
-节点类型共 11 类：`market`、`unlock`、`index`、`sw`、`sector`、`stock`、`event`、`valuation`、`rank`、`news`、`analysis`。`graphOf` 按快照构建全量线索墙，不含股票、事件和估值节点，这三类由 `captureOf` 在请求时生成。板块关键词以 `关键词 <关键词>：<出处>` 字符串写入对应 `sector` 节点的 `description`。`market` 承载市场状态、风格轮动、涨停情绪、行业当日强弱、行业趋势与估值象限、涨停主线、行情复盘，`unlock:CN` 承载解禁压力。当前时间与交易日历存放在 `KnowledgeGraph.systemContext`，由 `graphOf` 按快照生成时刻计算。
+节点类型共 11 类：`market`、`unlock`、`index`、`sw`、`sector`、`stock`、`event`、`valuation`、`rank`、`news`、`analysis`。`graphOf` 按快照构建全量线索墙，不含股票、事件和估值节点，这三类由 `captureOf` 在请求时生成。板块搜索意图以 `搜索意图 <query>：<where>` 字符串写入对应 `sector` 节点的 `description`。`market` 承载市场状态、风格轮动、涨停情绪、行业当日强弱、行业趋势与估值象限、涨停主线、行情复盘，`unlock:CN` 承载解禁压力。当前时间、交易时段与交易日历存放在 `KnowledgeGraph.systemContext`，由 `graphOf` 按快照生成时刻计算。
 
 普通边按无向边计一跳。`attach` 只允许从宿主节点向附属节点遍历且计零跳，用于 `market → index`、`market → unlock`、`sw → rank`、`stock → event`、`stock → valuation`，避免从附属节点向宿主扩散。
 
@@ -165,7 +180,7 @@ flowchart TD
 
 范围计算还有三条固定规则。自选股票本身与其事件、估值节点始终在范围内。自选股通过 `mention` 边直接提到的新闻独立进入范围，不受 `scope.sector` 限制。`scope.sector` 为 `related` 或 `all` 时，自选股自身的申万归属节点也进入范围，申万节点再通过 `attach` 边带上行业排行节点。
 
-`POST /api/context` 与问答共用 `contextOf`，不调用大模型。响应含 `generation`、`generatedAt`、`maxContextChar`、`select`、`markdown`、`digest`，其中 `select` 回显请求中的 `select` 或 `null`。解禁压力默认熄灭，点亮 `unlock:CN` 后渲染正文与节点编号。`systemContext` 始终位于 `# 上下文` 之后、快照版本之前，包含请求发生时的北京时间和交易日历，空选择与退化渲染同样保留。
+`POST /api/context` 与问答共用 `contextOf`，不调用大模型。响应含 `generation`、`generatedAt`、`maxContextChar`、`select`、`markdown`、`digest`，其中 `select` 回显请求中的 `select` 或 `null`。解禁压力默认熄灭，点亮 `unlock:CN` 后渲染正文与节点编号。`systemContext` 始终位于 `# 上下文` 之后、快照版本之前，包含请求发生时的北京时间、交易时段、数据口径和交易日历，空选择与退化渲染同样保留。
 
 `POST /api/chat` 使用 `llm.chatModel` 流式生成回答。系统提示词由 `answerPrompt` 生成，包含回答范式、`@a2ui/agent` 根据 `src/shared/answer-catalog.ts` 生成的组件签名与本轮模式说明。模型输出中的 `<a2ui>` 块由 `AnswerStream` 编译、校验并填充，SSE 依次发送：
 
@@ -228,10 +243,10 @@ flowchart TD
 | `src/server/main.ts` | 进程入口：加载配置、组装客户端与存储、监听端口、首次刷新、启动调度 | 无导出，直接执行 | `config`、`app`、`asset`、`llm`、`refresher`、`snapshot`、`source/*` |
 | `src/server/config.ts` | 读取 `config.json`，用 zod 校验，检查三个密钥是否存在，读取 `PORT` | `AppConfig`、`loadConfig`、`portFromEnv` | `node:fs`、`zod` |
 | `src/server/app.tsx` | Hono 应用：全部路由、请求校验、限流、上下文渲染、自选详情缓存、实时市场节点、SSE 问答 | `createApp`、`AppDeps` | `analysis`、`answer`、`asset`、`config`、`graph`、`llm`、`match`、`page`、`prompt/answer`、`quote`、`refresher`、`render`、`resolve`、`snapshot`、`source/*`、`shared/*` |
-| `src/server/pipeline.ts` | 刷新工作流：基础数据、板块语料、关键词、新闻检索、跨板块合并、打分、影响分析、快照组装 | `buildSnapshot`、`collectNewsSupplement`、`mergeGlobalNews`、`rankGlobalNews`、`topNewsForDraft`、`filterNewsWindow`、`PipelineError`、`PipelineDeps`、`SectorDraft` | `analysis`、`llm`、`source/*`、`shared/model`、`p-limit`、`data/sector-map.json` |
+| `src/server/pipeline.ts` | 刷新工作流：基础数据、板块语料、搜索意图、新闻检索与动态筛选、板块内标题打分、跨板块合并、全局标题打分、影响分析、快照组装 | `buildSnapshot`、`collectNewsSupplement`、`filter_recent_news`、`merge_sector_candidate`、`sector_score_item`、`rank_sector_news`、`chunk`、`mergeGlobalNews`、`rankGlobalNews`、`topNewsForDraft`、`PipelineError`、`PipelineDeps`、`SectorDraft`、`SearchIntentNews`、`SectorCandidate` | `analysis`、`llm`、`source/*`、`shared/model`、`p-limit`、`data/sector-map.json` |
 | `src/server/snapshot.ts` | 进程内快照存储，按版本保留近期快照 | `SnapshotStore` | `shared/model` |
 | `src/server/refresher.ts` | 刷新调度：请求触发、固定时刻、冷却、状态 | `RefreshRunner`、`needRequestRefresh`、`dueScheduledRefresh`、`beijingClock`、`RefreshStatus`、`BeijingClock` | `config`、`pipeline`、`snapshot`、`shared/model` |
-| `src/server/analysis.ts` | 市场分析的纯计算：市场快照、资金流、热榜、交易日锚点、行业强弱、估值象限、涨停主线、解禁压力、复盘输入 | `buildAnalysisData`、`marketSnapshotOf`、`marketFlowOf`、`hotListOf`、`calendarOf`、`tradeDateAnchor`、`systemContextOf`、`boardQuoteText`、`MarketAnalysisInput`、`MarketAnalysisResult`、`MarketAnalysisText`、`SectorMarketInput`、`TradeDateAnchor` | `shared/model` |
+| `src/server/analysis.ts` | 市场分析的纯计算：市场快照、资金流、热榜、交易时段、交易日锚点、行业强弱、估值象限、涨停主线、解禁压力、复盘输入 | `buildAnalysisData`、`marketSnapshotOf`、`marketFlowOf`、`hotListOf`、`calendarOf`、`trading_session_of`、`tradeDateAnchor`、`systemContextOf`、`boardQuoteText`、`MarketAnalysisInput`、`MarketAnalysisResult`、`MarketAnalysisText`、`SectorMarketInput`、`TradeDateAnchor`、`TradingSession`、`TradingSessionKind` | `shared/model` |
 | `src/server/match.ts` | 自选解析与捕获：股票、事件、估值、申万、提及、三跳遍历，申万节点缺失时补建 | `captureOf`、`parseHolding` | `shared/context`、`shared/model` |
 | `src/server/graph.ts` | 全量线索墙构建与 JSON 缓存 | `graphOf`、`graphJson` | `analysis`、`shared/model` |
 | `src/server/quote.ts` | 批量缓存与日 K 缓存 | `TypedCache`、`QuoteCache` | `config`、`source/ftshare`、`shared/model` |
@@ -244,8 +259,8 @@ flowchart TD
 | `src/server/llm.ts` | 方舟模型客户端：结构化输出、重试、流式问答 | `LlmClient`、`ScoreItem` | `config`、`analysis`、`prompt/*`、`shared/model` |
 | `src/server/source/ftshare.ts` | FTShare 上游客户端：限速、重试、分页、字段归一化 | `FtshareClient`、`FtshareError` | `config`、`shared/model` |
 | `src/server/source/doubao.ts` | 豆包搜索客户端 | `DoubaoClient`、`DoubaoError` | `config`、`shared/model` |
-| `src/server/prompt/keyword.ts` | 关键词提示词 | `KEYWORD_PROMPT` | 无 |
-| `src/server/prompt/score.ts` | 板块内筛选与打分提示词 | `SELECT_PROMPT`、`SCORE_PROMPT` | 无 |
+| `src/server/prompt/keyword.ts` | 搜索意图提示词 | `SEARCH_INTENT_PROMPT` | 无 |
+| `src/server/prompt/score.ts` | 标题打分提示词 | `SCORE_PROMPT` | 无 |
 | `src/server/prompt/analysis.ts` | 影响分析、补充查询、语料摘要提示词 | `ANALYSIS_PROMPT`、`NEWS_QUERY_PROMPT`、`NEWS_EVIDENCE_PROMPT` | 无 |
 | `src/server/prompt/answer.ts` | 问答系统提示词 | `answerPrompt` | `shared/answer-catalog` |
 
@@ -397,7 +412,7 @@ flowchart TD
 | `test/context-doc.test.ts` | 上下文文档状态机、载体文本、状态摘要、防抖与拉取接线 |
 | `test/config.test.ts` | `loadConfig` 与问答配置 |
 | `test/refresher.test.ts` | 刷新触发条件、北京时钟、固定时刻刷新、模型失败时的快照发布 |
-| `test/pipeline.test.ts` | 新闻时间窗口、跨板块新闻归并、市场分析交易日与行业成员 |
+| `test/pipeline.test.ts` | 动态新闻筛选、搜索意图候选合并、两阶段标题打分、跨板块新闻归并、问答时间规则、市场分析交易日与行业成员 |
 | `test/source-timeout.test.ts` | 上游失败按空数据处理 |
 | `test/graph.test.ts` | `graphOf` 与 `captureOf` |
 | `test/render.test.ts` | `renderContext` |
@@ -443,14 +458,14 @@ flowchart TD
 
 ## 配置项
 
-除三个密钥和 `PORT` 外，配置都在 `config.json`，启动时用 zod 校验。`pipeline.minInfluenceExclusive`、`pipeline.newsPerKeyword` 两项是字面量常量，只能取表中默认值，改成其他值会让启动校验失败。`asset.ts` 从环境变量 `TRAE_VERSION_ID` 读取静态资源版本，缺省为 `local`。
+除三个密钥和 `PORT` 外，配置都在 `config.json`，启动时用 zod 校验。`pipeline.minInfluenceExclusive`、`pipeline.searchIntentPerSector`、`pipeline.newsPerSearchIntent`、`pipeline.candidatePerSearchIntent` 是字面量常量，只能取表中默认值，改成其他值会让启动校验失败。`asset.ts` 从环境变量 `TRAE_VERSION_ID` 读取静态资源版本，缺省为 `local`。
 
 | 配置项 | 默认值 | 含义 |
 |---|---|---|
 | `PORT` | `8000` | 监听端口，必须与执行配置 `runtime.port` 一致 |
 | `refreshOnRequestAfterMinute` | `60` | 请求进入时，距上次刷新超过该分钟数就刷新 |
-| `refreshSchedule` | `["06:00", "10:00", "12:00", "15:30", "19:30"]` | 每天北京时间固定检查更新的时刻 |
-| `refreshScheduleMinGapMinute` | `120` | 距上次刷新达到该分钟数才在固定时刻执行刷新 |
+| `refreshSchedule` | `["06:00", "10:00", "11:00", "12:00", "13:15", "14:15", "15:30", "19:30"]` | 每天北京时间固定检查更新的时刻 |
+| `refreshScheduleMinGapMinute` | `60` | 距上次刷新达到该分钟数才在固定时刻执行刷新 |
 | `refreshCooldownMinute` | `30` | 手动刷新冷却时间 |
 | `retainMinute` | `120` | 快照保留时长 |
 | `staleAfterMinute` | `90` | 多少分钟后标记过期 |
@@ -460,21 +475,21 @@ flowchart TD
 | `ftshare.concurrency` | `4` | FTShare 并发数 |
 | `doubao.url` | `https://open.feedcoopapi.com/search_api/web_search` | 豆包搜索地址 |
 | `doubao.count` | `10` | 每个板块搜索条数 |
-| `doubao.timeRange` | `OneDay` | 豆包上游发文时间范围，结果仍按本地新闻窗口过滤 |
+| `doubao.timeRange` | `OneDay` | 豆包上游发文时间范围，结果仍按动态新闻窗口过滤 |
 | `pipeline.market` | `CN` | 板块市场过滤 |
 | `pipeline.sectorConcurrency` | `12` | 同时分析的板块数 |
 | `pipeline.factLimit` | `10` | 最近一天板块事实条数上限 |
-| `pipeline.insightLimit` | `20` | 最近一天板块洞察条数上限 |
+| `pipeline.insightLimit` | `10` | 最近一天板块洞察条数上限 |
 | `pipeline.influenceLimit` | `5` | 高影响力事实和洞察各自的条数上限 |
 | `pipeline.minInfluenceExclusive` | `90` | 高影响力阈值，接口传 91，表示大于 90 |
-| `pipeline.keywordPerSector` | `15` | 每个板块关键词数上限 |
-| `pipeline.newsPerKeyword` | `2` | 每个关键词新闻条数 |
-| `pipeline.newsWindowHour` | `24` | 本地新闻窗口小时数，按 `[start, end]` 过滤，最大 24 |
-| `pipeline.sectorNewsLimit` | `3` | 板块内筛选新闻条数上限 |
+| `pipeline.searchIntentPerSector` | `8` | 每个板块固定生成的搜索意图数量 |
+| `pipeline.newsPerSearchIntent` | `50` | 每条搜索意图请求的 FTShare 新闻数量 |
+| `pipeline.candidatePerSearchIntent` | `5` | 每条搜索意图筛选后保留的候选数量上限 |
+| `pipeline.sectorNewsLimit` | `3` | 板块内标题打分保留的新闻条数上限 |
 | `pipeline.scoreBatchSize` | `10` | 每组打分的新闻条数 |
 | `pipeline.topNewsTotal` | `30` | 全局归并后保留的新闻条数 |
 | `llm.baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | 方舟接口地址 |
-| `llm.pipelineModel` | `deepseek-v4-1-flash-261017` | 关键词、板块内筛选、打分、补充查询规划与语料摘要使用的模型 |
+| `llm.pipelineModel` | `deepseek-v4-1-flash-261017` | 搜索意图生成、标题打分、补充查询规划与语料摘要使用的模型 |
 | `llm.analysisModel` | `deepseek-v4-1-flash-261017` | 详细影响分析与行情复盘使用的模型 |
 | `llm.chatModel` | `deepseek-v4-1-flash-261017` | 页面问答模型 |
 | `llm.maxContextChar` | `400000` | 问答上下文的字符数上限 |
