@@ -1,6 +1,6 @@
 # Agent 接入说明
 
-打开站点 https://37n7k8tdhfjcyjuwofo.traesite.cn/ ，把 `https://37n7k8tdhfjcyjuwofo.traesite.cn/llms.txt` 里的文字发给豆包工作、WorkBuddy 这类 agent。它会照着提示词问你几个问题，然后帮你建好每天自动跑的定时任务。
+打开站点 https://37n7k8tdhfjcyjuwofo.traesite.cn/ ，把 [接口说明](../llms.txt) 里的文字发给豆包工作、WorkBuddy 这类 agent。它会照着提示词问你几个问题，然后帮你建好每天自动跑的定时任务。
 
 挑一个你用的工具，点进去照着做。
 
@@ -215,42 +215,6 @@ systemContext 始终包含服务端当前北京时间（Asia/Shanghai）、是�
 - 引用依据时保留节点编号，例如 `[[stock:688981.SH]]`、`[[news:...]]`。
 - 上下文缺少关键数据时，说明缺什么，把需要的节点放进 `include` 重新取一次。
 - 不要点击页面上的发送按钮，不要在页面对话窗里代替用户提问。
-
-## 图片
-
-本目录的截图分两处。
-
-`docs/agent/image/` 是产品界面截图，全部取自 2026-12-08 的论坛帖，是当前版本的界面。
-
-| 文件 | 尺寸 | 用在哪 |
-| --- | --- | --- |
-| `web-graph-overview.jpeg` | 1920×953 | 网页版使用说明的开头 |
-| `web-add-watchlist.png` | 2540×1304 | 网页版的加入自选 |
-| `web-node-directory.jpeg` | 1920×959 | 网页版的调整载入范围 |
-| `web-node-detail.jpeg` | 1920×964 | 网页版的查看节点 |
-| `web-chat-dock.png` | 2616×1298 | 网页版的提问 |
-| `web-agent-context.png` | 2606×1320 | 网页版交给 agent 的上下文 |
-| `wechat-morning-report.jpeg` | 1080×2237 | 本页案例、微信说明的送达之后 |
-| `wechat-sample-2.jpeg` | 1080×2237 | 本页案例 |
-| `doubao-01-输入提示词.png` | 3008×1516 | 豆包工作接入第一步 |
-| `doubao-02-选择偏好.png` | 3008×1516 | 豆包工作接入第二步 |
-| `doubao-04-提交信息.png` | 3008×1516 | 豆包工作接入第三步 |
-| `doubao-05-创建完成.png` | 3008×1516 | 豆包工作接入第四步 |
-| `doubao-05-创建完成2.png` | 2832×800 | 豆包工作接入第四步 |
-| `workbuddy-01-输入提示词.png` | 1846×1060 | WorkBuddy 接入第一步 |
-| `workbuddy-02-选择偏好.png` | 2188×1474 | WorkBuddy 接入第二步 |
-| `workbuddy-03-选择偏好2.png` | 2062×1476 | WorkBuddy 接入第二步 |
-| `workbuddy-04-提交信息.png` | 2218×1486 | WorkBuddy 接入第三步 |
-| `workbuddy-05-创建完成.png` | 1958×1476 | WorkBuddy 接入第四步 |
-| `workbuddy-06-定时获得结果.png` | 2422×1476 | WorkBuddy 接入第五步 |
-| `PA-01-workbuddy接入-入口.png` | 3004×1182 | 个人助理接入第一步 |
-| `PA-01-workbuddy接入-连接.png` | 1800×1360 | 个人助理接入第二步 |
-| `PA-02-workbuddy-微信发送消息.png` | 2106×1470 | 个人助理接入第三步 |
-| `PA-03-微信收到结果.jpeg` | 1232×2868 | 个人助理接入第四步、本页案例 |
-
-`docs/agent/case/` 放实际使用截图和产出截图。文件名用小写英文和连字符，按顺序编号，例如 `01-morning-report.png`、`02-wecom-push.png`。本页「案例」一节按编号顺序引用。
-
-引用写成 Markdown 图片语法，路径填 `image/` 或 `case/` 加上文件名。`docs/guide/` 下的旧截图保留，那份文档与当前界面不一致，不再从本目录链接过去。
 
 ## 分册
 
