@@ -3,9 +3,10 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/server/config.js";
 import { LlmClient, type ScoreItem } from "../src/server/llm.js";
-import { asSectorName, type Fact, type Insight, type ScoredNews, type Sector } from "../src/shared/model.js";
+import { asSectorName, type Fact, type Insight, type ScoredNews, type SearchIntent, type Sector } from "../src/shared/model.js";
 
 const sector: Sector = { name: asSectorName("A股半导体"), description: "半导体", sectorType: "industry", market: "CN", alias: [] };
+const system_context = "当前时间 2026-12-07 09:05（北京时间），时区 Asia/Shanghai，交易时段：盘前。";
 const news: ScoredNews = {
   id: "n1",
   title: "报价上调",
@@ -23,16 +24,23 @@ const insight: Insight = { id: "i1", sector: sector.name, title: "订单", summa
 const scoreItem: ScoreItem = {
   id: news.id,
   title: news.title,
-  summary: news.summary,
-  source: news.source,
-  publishedAt: news.publishedAt,
-  authority: news.authority,
-  sectors: [{ name: sector.name, keyword: ["产能"] }],
+  sectors: [{ name: sector.name, searchIntent: [{ query: "晶圆代工产能利用率变化", where: "产能与订单证据" }] }],
 };
 
 const queryPayload = JSON.stringify({ items: [{ query: "晶圆代工产能", reason: "补充产能证据" }] });
 const evidencePayload = JSON.stringify({ items: [{ newsId: "n1", summary: "fact:f1#提到产能利用率回升；insight:i1#提到订单能见度提高。" }] });
 const malformedPayload = "{\"items\":[\"未闭合}";
+
+function searchIntents(count: number): SearchIntent[] {
+  return Array.from({ length: count }, (_, index) => ({
+    query: `板块核心矛盾搜索意图语句 ${index + 1}`,
+    where: `需要寻找的事实证据 ${index + 1}`,
+  }));
+}
+
+function searchIntentPayload(count: number): string {
+  return JSON.stringify({ items: searchIntents(count) });
+}
 
 async function startLlmUpstream(contentList: string[]): Promise<{ port: number; attempts: () => number; close: () => void }> {
   let attempt = 0;
@@ -107,11 +115,22 @@ describe("新闻分析结构化输出", () => {
     }
   });
 
-  it("关键词语义校验连续失败时重试三次并抛出错误", async () => {
-    const upstream = await startLlmUpstream([JSON.stringify({ items: [] })]);
+  it("返回固定 8 条完整搜索意图", async () => {
+    const upstream = await startLlmUpstream([searchIntentPayload(8)]);
     try {
       const client = clientAt(upstream.port);
-      await expect(client.generateKeyword(sector, [fact], [insight], [], 15)).rejects.toThrow("关键词数量");
+      await expect(client.generateSearchIntent(sector, [fact], [insight], [], 8, system_context)).resolves.toEqual(searchIntents(8));
+      expect(upstream.attempts()).toBe(1);
+    } finally {
+      upstream.close();
+    }
+  });
+
+  it.each([0, 7, 9])("搜索意图数量为 %i 时重试三次并抛出错误", async (count) => {
+    const upstream = await startLlmUpstream([searchIntentPayload(count)]);
+    try {
+      const client = clientAt(upstream.port);
+      await expect(client.generateSearchIntent(sector, [fact], [insight], [], 8, system_context)).rejects.toThrow("搜索意图数量");
       expect(upstream.attempts()).toBe(4);
     } finally {
       upstream.close();
@@ -122,11 +141,10 @@ describe("新闻分析结构化输出", () => {
     const upstream = await startLlmUpstream([malformedPayload]);
     try {
       const client = clientAt(upstream.port);
-      await expect(client.selectSectorNews(sector.name, [], [news], 3)).resolves.toEqual([]);
       await expect(client.scoreNewsBatch([scoreItem])).resolves.toEqual(new Map());
       await expect(client.planNewsQueries(sector, [news], [fact], [insight])).resolves.toEqual([]);
       await expect(client.summarizeNewsEvidence(sector, [news], [fact], [insight], [])).resolves.toEqual([]);
-      expect(upstream.attempts()).toBe(16);
+      expect(upstream.attempts()).toBe(12);
     } finally {
       upstream.close();
     }
@@ -166,7 +184,7 @@ describe("新闻分析结构化输出", () => {
     const upstream = await startLlmUpstream([""]);
     try {
       const client = clientAt(upstream.port);
-      await expect(client.analyzeSector(sector, [], [news], [insight], [])).resolves.toBe("");
+      await expect(client.analyzeSector(sector, [], [news], [insight], [], system_context)).resolves.toBe("");
       expect(upstream.attempts()).toBe(4);
     } finally {
       upstream.close();

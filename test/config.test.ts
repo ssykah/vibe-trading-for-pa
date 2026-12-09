@@ -39,6 +39,20 @@ describe("loadConfig 问答配置", () => {
     expect(config.chat.webTimeRange).toBe("OneWeek");
   });
 
+  it("读取搜索意图生成使用的语料数量", () => {
+    const config = loadConfig();
+    expect(config.pipeline.factLimit).toBe(10);
+    expect(config.pipeline.insightLimit).toBe(10);
+    expect(config.pipeline.influenceLimit).toBe(5);
+    expect(config.pipeline.searchIntentPerSector).toBe(8);
+    expect(config.pipeline.newsPerSearchIntent).toBe(50);
+    expect(config.pipeline.candidatePerSearchIntent).toBe(5);
+    expect(config.pipeline.sectorNewsLimit).toBe(3);
+    expect(config.pipeline).not.toHaveProperty("keywordPerSector");
+    expect(config.pipeline).not.toHaveProperty("newsPerKeyword");
+    expect(config.pipeline).not.toHaveProperty("newsWindowHour");
+  });
+
   it("缺少 webSearchCount 时失败", () => {
     const path = config_with("no-count.json", (chat) => {
       delete chat.webSearchCount;
@@ -53,6 +67,26 @@ describe("loadConfig 问答配置", () => {
     expect(loadConfig(config_with("date-range.json", (chat) => {
       chat.webTimeRange = "2026-12-01..2026-12-07";
     })).chat.webTimeRange).toBe("2026-12-01..2026-12-07");
+  });
+});
+
+describe("loadConfig 刷新配置", () => {
+  beforeEach(() => {
+    vi.stubEnv("FTSHARE_API_KEY", "test");
+    vi.stubEnv("DOUBAO_SEARCH_API_KEY", "test");
+    vi.stubEnv("ARK_API_KEY", "test");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("读取八个固定刷新时刻与最小间隔", () => {
+    const config = loadConfig();
+    expect(config.refreshSchedule).toEqual(["06:00", "10:00", "11:00", "12:00", "13:15", "14:15", "15:30", "19:30"]);
+    expect(config.refreshScheduleMinGapMinute).toBe(60);
+    expect(config.refreshOnRequestAfterMinute).toBe(60);
+    expect(config.refreshCooldownMinute).toBe(30);
   });
 });
 

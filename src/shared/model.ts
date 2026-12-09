@@ -72,8 +72,8 @@ export interface News {
   origin: "ftshare" | "doubao";
 }
 
-export interface Keyword {
-  keyword: string;
+export interface SearchIntent {
+  query: string;
   where: string;
 }
 
@@ -97,7 +97,7 @@ export interface NewsEvidence {
 
 export interface SectorBrief {
   sector: Sector;
-  keyword: Keyword[];
+  searchIntent: SearchIntent[];
   fact: Fact[];
   insight: Insight[];
   topNews: ScoredNews[];

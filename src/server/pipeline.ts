@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import pLimit from "p-limit";
 import type { AppConfig } from "./config.js";
-import { buildAnalysisData, calendarOf, hotListOf, marketFlowOf, marketSnapshotOf, tradeDateAnchor } from "./analysis.js";
+import { buildAnalysisData, calendarOf, hotListOf, marketFlowOf, marketSnapshotOf, systemContextOf, tradeDateAnchor } from "./analysis.js";
 import { DoubaoClient } from "./source/doubao.js";
 import { FtshareClient } from "./source/ftshare.js";
 import { LlmClient, type ScoreItem } from "./llm.js";
@@ -11,7 +11,7 @@ import {
   asSwCode,
   type Fact,
   type Insight,
-  type Keyword,
+  type SearchIntent,
   type News,
   type NewsQuery,
   type ScoredNews,
@@ -42,7 +42,7 @@ function loadSectorMap(path: string): Map<SwCode, SectorName[]> {
   return map;
 }
 
-function newsKey(news: News): string {
+export function newsKey(news: News): string {
   return news.url !== "" ? `url:${news.url}` : `title:${news.title}`;
 }
 
@@ -95,32 +95,109 @@ function comparePublishedAtDesc(left: { publishedAt: string }, right: { publishe
   return rightMs - leftMs;
 }
 
-function dedupeNews(news: News[]): News[] {
-  const seen = new Set<string>();
-  const result: News[] = [];
-  for (const item of news) {
-    const key = newsKey(item);
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    result.push(item);
-  }
-  return result;
+export function newsWindowStart(now: Date): Date {
+  const windowHour = shanghaiHour(now) < 9 ? 8 : 3;
+  return new Date(now.getTime() - windowHour * 60 * 60 * 1000);
 }
 
-// 进入模型前统一保留窗口内新闻，最新重复项优先。
-export function filterNewsWindow(news: News[], start: Date, end: Date): News[] {
-  const startMs = start.getTime();
-  const endMs = end.getTime();
-  const filtered = news.filter((item) => {
+/**
+ * 按北京时间动态窗口筛选有效新闻并补全空白标题
+ *
+ * 09:00 前保留过去 8 小时，09:00 起保留过去 3 小时，窗口包含起点和当前时刻。
+ * 无法解析时间、窗口外、未来时间和空白链接的新闻会被剔除，结果按发布时间倒序并按链接去重。
+ *
+ * :param news: 待筛选的新闻列表。
+ * :param now: 当前时刻，窗口分界按 Asia/Shanghai 判断。
+ * :return: 筛选、标题补全、排序和去重后的新闻列表。
+ *
+ * Sample 输入：``news=[{ title: ' ', summary: '正文', url: 'https://example.test', publishedAt: '2026-12-07T08:00:00+08:00' }], now=new Date('2026-12-07T01:00:00Z')``
+ * Sample 输出：``[{ title: '正文', url: 'https://example.test' }]``
+ */
+export function filter_recent_news(news: News[], now: Date): News[] {
+  const startMs = newsWindowStart(now).getTime();
+  const endMs = now.getTime();
+  const filtered = news.flatMap((item) => {
     const publishedAt = publishedAtMs(item);
-    return publishedAt !== null && publishedAt >= startMs && publishedAt <= endMs;
+    const url = item.url.trim();
+    if (publishedAt === null || publishedAt < startMs || publishedAt > endMs || url === "") {
+      return [];
+    }
+    const title = item.title.trim() || Array.from(item.summary.trim()).slice(0, 50).join("");
+    return [{ ...item, title, url }];
   });
-  return dedupeNews(filtered.sort(comparePublishedAtDesc));
+  filtered.sort(comparePublishedAtDesc);
+  const seen = new Set<string>();
+  return filtered.filter((item) => {
+    if (seen.has(item.url)) {
+      return false;
+    }
+    seen.add(item.url);
+    return true;
+  });
 }
 
-function chunk<T>(items: T[], size: number): T[][] {
+export interface SearchIntentNews {
+  searchIntent: SearchIntent;
+  news: News[];
+}
+
+export interface SectorCandidate {
+  news: News;
+  searchIntent: SearchIntent[];
+}
+
+/**
+ * 合并各搜索意图的新闻并保留每条新闻的全部搜索意图关联
+ *
+ * 每条意图独立执行动态筛选并保留限定数量，合并时按链接去重。
+ * 已达到板块数量上限后，仍会为已有候选补充后续意图关联。
+ *
+ * :param resultList: 每条搜索意图及其原始检索结果。
+ * :param now: 当前时刻，用于动态新闻窗口。
+ * :param candidatePerSearchIntent: 每条搜索意图最多保留的候选数量。
+ * :param candidateLimit: 板块最多保留的去重候选数量。
+ * :return: 带搜索意图关联的板块候选列表。
+ *
+ * Sample 输入：``resultList=[{ searchIntent: { query: '产能变化', where: '公司公告' }, news: [] }], candidatePerSearchIntent=5, candidateLimit=40``
+ * Sample 输出：``[]``
+ */
+export function merge_sector_candidate(
+  resultList: SearchIntentNews[],
+  now: Date,
+  candidatePerSearchIntent: number,
+  candidateLimit: number,
+): SectorCandidate[] {
+  const candidateByUrl = new Map<string, SectorCandidate>();
+  for (const result of resultList) {
+    const candidateList = filter_recent_news(result.news, now).slice(0, candidatePerSearchIntent);
+    for (const news of candidateList) {
+      const existing = candidateByUrl.get(news.url);
+      if (existing) {
+        const associated = existing.searchIntent.some((item) => (
+          item.query === result.searchIntent.query && item.where === result.searchIntent.where
+        ));
+        if (!associated) {
+          existing.searchIntent.push(result.searchIntent);
+        }
+      } else if (candidateByUrl.size < candidateLimit) {
+        candidateByUrl.set(news.url, { news, searchIntent: [result.searchIntent] });
+      }
+    }
+  }
+  return [...candidateByUrl.values()];
+}
+
+/**
+ * 将评分候选按固定批次大小分组
+ *
+ * :param items: 待分组的候选列表。
+ * :param size: 每批最大数量，调用方使用配置中的 scoreBatchSize。
+ * :return: 保持原顺序的二维列表，空候选返回空列表。
+ *
+ * Sample 输入：``items=[1, 2, 3], size=2``
+ * Sample 输出：``[[1, 2], [3]]``
+ */
+export function chunk<T>(items: T[], size: number): T[][] {
   const result: T[][] = [];
   for (let index = 0; index < items.length; index += size) {
     result.push(items.slice(index, index + size));
@@ -128,17 +205,133 @@ function chunk<T>(items: T[], size: number): T[][] {
   return result;
 }
 
+/**
+ * 并行完成全部标题评分批次并合并新闻键对应的分数
+ *
+ * 空候选形成空批次列表，因此不会调用模型。单批失败仍由 scoreNewsBatch 的现有空结果规则处理。
+ *
+ * :param llm: 执行结构化标题评分的模型客户端。
+ * :param items: 只含标题和评分上下文的候选列表。
+ * :param batchSize: 每批最大新闻数量。
+ * :return: 新闻键到分数和理由的映射。
+ *
+ * Sample 输入：``items=[], batchSize=10``
+ * Sample 输出：``new Map()``
+ */
+export async function score_news_in_batch(
+  llm: LlmClient,
+  items: ScoreItem[],
+  batchSize: number,
+): Promise<Map<string, { score: number; reason: string }>> {
+  const batchList = chunk(items, batchSize);
+  const scoreMapList = await Promise.all(batchList.map((batch) => llm.scoreNewsBatch(batch)));
+  const scoreByKey = new Map<string, { score: number; reason: string }>();
+  for (const scoreMap of scoreMapList) {
+    for (const [key, value] of scoreMap) {
+      scoreByKey.set(key, value);
+    }
+  }
+  return scoreByKey;
+}
+
+interface RankedNews {
+  key: string;
+  news: News;
+  score: number;
+}
+
+/**
+ * 按分数降序、发布时间降序、新闻键升序比较两条已评分新闻
+ *
+ * :param left: 左侧已评分新闻。
+ * :param right: 右侧已评分新闻。
+ * :return: 排序比较值，负数表示 left 排在前面。
+ *
+ * Sample 输入：``left={ key: 'url:a', score: 90 }, right={ key: 'url:b', score: 80 }``
+ * Sample 输出：``-10``
+ */
+function compareRankedNews(left: RankedNews, right: RankedNews): number {
+  return right.score - left.score
+    || comparePublishedAtDesc(left.news, right.news)
+    || (left.key === right.key ? 0 : left.key < right.key ? -1 : 1);
+}
+
+/**
+ * 构造单条板块候选的标题评分输入
+ *
+ * :param sectorName: 候选所属板块名称。
+ * :param candidate: 新闻及其实际关联的搜索意图。
+ * :return: 仅含新闻键、标题和精确评分上下文的 ScoreItem。
+ *
+ * Sample 输入：``sectorName='A股半导体', candidate={ news: { title: '产能变化', url: 'https://example.test/a' }, searchIntent: [] }``
+ * Sample 输出：``{ id: 'url:https://example.test/a', title: '产能变化', sectors: [{ name: 'A股半导体', searchIntent: [] }] }``
+ */
+export function sector_score_item(sectorName: SectorName, candidate: SectorCandidate): ScoreItem {
+  return {
+    id: newsKey(candidate.news),
+    title: candidate.news.title,
+    sectors: [{ name: sectorName, searchIntent: candidate.searchIntent }],
+  };
+}
+
+/**
+ * 按板块评分结果保留指定数量的新闻
+ *
+ * 排序依次使用分数降序、发布时间降序和新闻键升序，缺少评分的候选不进入结果。
+ *
+ * :param candidate: 板块候选及其搜索意图关联。
+ * :param scoreByKey: 各新闻键对应的评分。
+ * :param limit: 最多保留的新闻数量。
+ * :return: 排序后的新闻列表，不包含评分字段。
+ *
+ * Sample 输入：``candidate=[], scoreByKey=new Map(), limit=3``
+ * Sample 输出：``[]``
+ */
+export function rank_sector_news(
+  candidate: SectorCandidate[],
+  scoreByKey: Map<string, { score: number; reason: string }>,
+  limit: number,
+): News[] {
+  const ranked = candidate.flatMap((item) => {
+    const key = newsKey(item.news);
+    const score = scoreByKey.get(key);
+    if (!score) {
+      return [];
+    }
+    return [{ key, news: item.news, score: score.score }];
+  });
+  ranked.sort(compareRankedNews);
+  return ranked.slice(0, limit).map((item) => item.news);
+}
+
 // 同一新闻被多个板块选中时合并所属板块，保证全局只打一次分。
 interface GlobalNews {
   news: News;
-  sectors: Map<SectorName, Keyword[]>;
+  sectors: Map<SectorName, SearchIntent[]>;
 }
 
+/**
+ * 合并全部板块的入选新闻并按新闻键去重
+ *
+ * 每条新闻按板块记录实际检索到它的搜索意图，同一链接保留发布时间较新的版本。
+ *
+ * :param draftList: 各板块的候选与入选结果。
+ * :return: 新闻键到新闻本体及板块搜索意图映射的全局映射。
+ * :raises Error: 入选新闻在板块候选中缺少搜索意图关联时抛出。
+ *
+ * Sample 输入：``draftList=[]``
+ * Sample 输出：``new Map()``
+ */
 export function mergeGlobalNews(draftList: SectorDraft[]): Map<string, GlobalNews> {
   const globalMap = new Map<string, GlobalNews>();
   for (const draft of draftList) {
+    const candidateByKey = new Map(draft.candidate.map((item) => [newsKey(item.news), item]));
     for (const news of draft.selected) {
       const key = newsKey(news);
+      const candidate = candidateByKey.get(key);
+      if (!candidate) {
+        throw new Error(`${draft.sector.name} 选中新闻缺少搜索意图关联: ${key}`);
+      }
       let entry = globalMap.get(key);
       if (!entry) {
         entry = { news, sectors: new Map() };
@@ -146,12 +339,25 @@ export function mergeGlobalNews(draftList: SectorDraft[]): Map<string, GlobalNew
       } else if (comparePublishedAtDesc(news, entry.news) < 0) {
         entry.news = news;
       }
-      entry.sectors.set(draft.sector.name, draft.keyword);
+      entry.sectors.set(draft.sector.name, candidate.searchIntent);
     }
   }
   return globalMap;
 }
 
+/**
+ * 按全局评分结果保留指定数量的已评分新闻
+ *
+ * 排序依次使用分数降序、发布时间降序和新闻键升序，缺少评分的新闻不进入结果。
+ *
+ * :param globalMap: 合并去重后的全局新闻映射。
+ * :param scoreByKey: 各新闻键对应的评分。
+ * :param limit: 最多保留的新闻数量，调用方使用配置中的 topNewsTotal。
+ * :return: 按排序保留的新闻键到 ScoredNews 的映射。
+ *
+ * Sample 输入：``globalMap=new Map(), scoreByKey=new Map(), limit=30``
+ * Sample 输出：``new Map()``
+ */
 export function rankGlobalNews(
   globalMap: Map<string, GlobalNews>,
   scoreByKey: Map<string, { score: number; reason: string }>,
@@ -163,11 +369,7 @@ export function rankGlobalNews(
       return [];
     }
     return [{ key, news: entry.news, score: score.score, reason: score.reason }];
-  }).sort((left, right) => {
-    return right.score - left.score
-      || comparePublishedAtDesc(left.news, right.news)
-      || (left.key === right.key ? 0 : left.key < right.key ? -1 : 1);
-  });
+  }).sort(compareRankedNews);
   const topNewsByKey = new Map<string, ScoredNews>();
   for (const item of ranked.slice(0, limit)) {
     topNewsByKey.set(item.key, { ...item.news, score: item.score, reason: item.reason });
@@ -177,9 +379,10 @@ export function rankGlobalNews(
 
 export interface SectorDraft {
   sector: Sector;
-  keyword: Keyword[];
+  searchIntent: SearchIntent[];
   fact: Fact[];
   insight: Insight[];
+  candidate: SectorCandidate[];
   selected: News[];
 }
 
@@ -261,7 +464,6 @@ export async function collectNewsSupplement(
   doubao: DoubaoClient,
   sector: Sector,
   queryList: NewsQuery[],
-  start: Date,
   end: Date,
 ): Promise<NewsSupplement> {
   const result = await Promise.all(queryList.map(async (item) => {
@@ -275,7 +477,7 @@ export async function collectNewsSupplement(
   return {
     fact: mergeKnowledge(result.flatMap((item) => item.fact), []),
     insight: mergeKnowledge(result.flatMap((item) => item.insight), []),
-    web: filterNewsWindow(result.flatMap((item) => item.web), start, end),
+    web: filter_recent_news(result.flatMap((item) => item.web), end),
   };
 }
 
@@ -317,6 +519,7 @@ export async function buildSnapshot(deps: PipelineDeps, generation: number): Pro
     ftshare.getStockSnapshots([]),
   ]);
   const calendar = calendarOf([...previousCalendarRows, ...currentCalendarRows, ...nextCalendarRows]);
+  const system_context = systemContextOf(calendar, end);
   const anchor = tradeDateAnchor(end, calendar);
   const tradeDate = anchor.date.replaceAll("-", "");
   const previousTradeDate = anchor.previousDate.replaceAll("-", "");
@@ -405,9 +608,8 @@ export async function buildSnapshot(deps: PipelineDeps, generation: number): Pro
   }, (text, previousTradingDay) => llm.reviewMarket(text, previousTradingDay));
 
   const limit = pLimit(config.pipeline.sectorConcurrency);
-  const start = new Date(end.getTime() - config.pipeline.newsWindowHour * 60 * 60 * 1000);
   const draftList = await Promise.all(sectorList.map((sector) => limit(async () => {
-    return collectSector(config, ftshare, doubao, llm, sector, start, end, date);
+    return collectSector(config, ftshare, doubao, llm, sector, end, date, system_context);
   })));
 
   const globalMap = mergeGlobalNews(draftList);
@@ -415,38 +617,27 @@ export async function buildSnapshot(deps: PipelineDeps, generation: number): Pro
   const scoreItemList: ScoreItem[] = [...globalMap.entries()].map(([key, entry]) => ({
     id: key,
     title: entry.news.title,
-    summary: entry.news.summary,
-    source: entry.news.source,
-    publishedAt: entry.news.publishedAt,
-    authority: entry.news.authority,
-    sectors: [...entry.sectors.entries()].map(([name, keyword]) => ({
+    sectors: [...entry.sectors.entries()].map(([name, searchIntent]) => ({
       name,
-      keyword: keyword.map((item) => item.keyword),
+      searchIntent,
     })),
   }));
-  const batchList = chunk(scoreItemList, config.pipeline.scoreBatchSize);
-  const scoreMapList = await Promise.all(batchList.map((batch) => llm.scoreNewsBatch(batch)));
-  const scoreByKey = new Map<string, { score: number; reason: string }>();
-  for (const scoreMap of scoreMapList) {
-    for (const [key, value] of scoreMap) {
-      scoreByKey.set(key, value);
-    }
-  }
+  const scoreByKey = await score_news_in_batch(llm, scoreItemList, config.pipeline.scoreBatchSize);
 
   const topNewsByKey = rankGlobalNews(globalMap, scoreByKey, config.pipeline.topNewsTotal);
 
   const briefEntries = await Promise.all(draftList.map((draft) => limit(async () => {
     const topNews = topNewsForDraft(draft, topNewsByKey);
     const queryList = await stepOf(draft.sector.name, "规划补充查询", llm.planNewsQueries(draft.sector, topNews, draft.fact, draft.insight));
-    const supplement = await stepOf(draft.sector.name, "补充新闻语料", collectNewsSupplement(config, ftshare, doubao, draft.sector, queryList, start, end));
+    const supplement = await stepOf(draft.sector.name, "补充新闻语料", collectNewsSupplement(config, ftshare, doubao, draft.sector, queryList, end));
     const fact = mergeKnowledge(draft.fact, supplement.fact);
     const insight = mergeKnowledge(draft.insight, supplement.insight);
     const evidence = await stepOf(draft.sector.name, "生成语料摘要", llm.summarizeNewsEvidence(draft.sector, topNews, fact, insight, supplement.web));
     const sectorMarket = analysis.sectorMarket.get(draft.sector.name) ?? { changePct: null, industryStrengthRank: null };
-    const sectorAnalysis = await stepOf(draft.sector.name, "影响分析", llm.analyzeSector(draft.sector, draft.keyword, topNews, insight, evidence, sectorMarket));
+    const sectorAnalysis = await stepOf(draft.sector.name, "影响分析", llm.analyzeSector(draft.sector, draft.searchIntent, topNews, insight, evidence, system_context, sectorMarket));
     const brief: SectorBrief = {
       sector: draft.sector,
-      keyword: draft.keyword,
+      searchIntent: draft.searchIntent,
       fact,
       insight,
       topNews,
@@ -509,9 +700,9 @@ async function collectSector(
   doubao: DoubaoClient,
   llm: LlmClient,
   sector: Sector,
-  start: Date,
   end: Date,
   date: string,
+  system_context: string,
 ): Promise<SectorDraft> {
   const influenceFilter = { minInfluence: config.pipeline.minInfluenceExclusive + 1 };
   const [recentFact, topFact, recentInsight, topInsight, web] = await stepOf(sector.name, "收集语料", Promise.all([
@@ -523,17 +714,39 @@ async function collectSector(
   ]));
   const fact = mergeKnowledge(recentFact, topFact);
   const insight = mergeKnowledge(recentInsight, topInsight);
-  const recentWeb = filterNewsWindow(web, start, end);
-  const keyword = await stepOf(sector.name, "生成关键词", llm.generateKeyword(sector, fact, insight, recentWeb, config.pipeline.keywordPerSector));
-  const searched = await stepOf(sector.name, "检索新闻", Promise.all(keyword.map((item) => ftshare.searchNews(
-    item.keyword,
-    config.pipeline.newsPerKeyword,
-    start.toISOString(),
-    end.toISOString(),
-  ))));
-  const candidate = filterNewsWindow([...recentWeb, ...searched.flat()], start, end);
-  const selected = await stepOf(sector.name, "选择新闻", llm.selectSectorNews(sector.name, keyword, candidate, config.pipeline.sectorNewsLimit));
-  return { sector, keyword, fact, insight, selected };
+  const recentWeb = filter_recent_news(web, end);
+  const searchIntent = await stepOf(sector.name, "生成搜索意图", llm.generateSearchIntent(
+    sector,
+    fact,
+    insight,
+    recentWeb,
+    config.pipeline.searchIntentPerSector,
+    system_context,
+  ));
+  const start = newsWindowStart(end);
+  const searched = await stepOf(sector.name, "检索新闻", Promise.all(searchIntent.map(async (item) => ({
+    searchIntent: item,
+    news: await ftshare.searchNews(
+      item.query,
+      config.pipeline.newsPerSearchIntent,
+      start.toISOString(),
+      end.toISOString(),
+    ),
+  }))));
+  const candidate = merge_sector_candidate(
+    searched,
+    end,
+    config.pipeline.candidatePerSearchIntent,
+    config.pipeline.searchIntentPerSector * config.pipeline.candidatePerSearchIntent,
+  );
+  const scoreItemList = candidate.map((item) => sector_score_item(sector.name, item));
+  const scoreByKey = await stepOf(
+    sector.name,
+    "板块新闻打分",
+    score_news_in_batch(llm, scoreItemList, config.pipeline.scoreBatchSize),
+  );
+  const selected = rank_sector_news(candidate, scoreByKey, config.pipeline.sectorNewsLimit);
+  return { sector, searchIntent, fact, insight, candidate, selected };
 }
 
 // 知识先按发布时间倒序排列再合并，重复 id 保留较新版本，未知日期排在最后。

@@ -30,7 +30,7 @@ function brief(): SectorBrief {
       market: "CN",
       alias: [],
     },
-    keyword: [{ keyword: "晶圆代工", where: "产能与报价" }],
+    searchIntent: [{ query: "晶圆代工产能与报价变化", where: "晶圆厂产能利用率、代工报价和订单交付证据" }],
     fact: [{
       id: "fact-1",
       sector: asSectorName("A股半导体"),
@@ -74,26 +74,26 @@ function snapshot(): Snapshot {
     index: [],
     swMetric: new Map(),
     boardQuote: new Map(),
-    calendar: [],
+    calendar: ["2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02"],
   };
 }
 
 describe("graphOf", () => {
-  it("生成板块、新闻、分析，关键词以字符串合并到板块", () => {
+  it("生成板块、新闻、分析，搜索意图以完整语句合并到板块", () => {
     const graph = graphOf(snapshot(), 400000);
     const kinds = graph.node.map((item) => item.body.kind);
     expect(kinds).toContain("sector");
-    expect(kinds).not.toContain("keyword");
+    expect(kinds).not.toContain("searchIntent");
     expect(kinds).toContain("news");
     expect(kinds).not.toContain("evidence");
     expect(kinds).toContain("analysis");
     expect(kinds).not.toContain("fact");
     expect(kinds).not.toContain("insight");
     expect(kinds).not.toContain("stock");
-    expect(graph.edge.every((item) => !item.source.startsWith("keyword:") && !item.target.startsWith("keyword:"))).toBe(true);
+    expect(graph.edge.every((item) => !item.source.startsWith("searchIntent:") && !item.target.startsWith("searchIntent:"))).toBe(true);
     expect(graph.node.find((item) => item.id === "sector:A股半导体")?.body).toMatchObject({
       kind: "sector",
-      description: "半导体设计与制造\n关键词 晶圆代工：产能与报价",
+      description: "半导体设计与制造\n搜索意图 晶圆代工产能与报价变化：晶圆厂产能利用率、代工报价和订单交付证据",
     });
     expect(graphOf(snapshot(), 400000)).not.toBe(graph);
   });
@@ -113,7 +113,7 @@ describe("graphOf", () => {
       industryQuadrant: "行业趋势与估值象限：电子趋势走强。",
       limitTheme: "涨停主线：半导体。",
       unlock: "解禁压力：未来一周较低。",
-      calendar: "当前时间 2026-12-06 09:30（北京时间），星期日，非交易日，上一交易日 2026-12-04。当前数据对应交易日 2026-12-04，当前数据的上一交易日 2026-12-03，下一交易日 2026-12-07。本月交易日：2026-12-03、2026-12-04、2026-12-07。",
+      calendar: "当前时间 2026-12-06 09:30（北京时间），时区 Asia/Shanghai，星期日，是否交易日：否，交易时段：非交易日。数据口径：使用最近交易日 2026-12-04 的收盘数据。当前数据对应交易日 2026-12-04，当前数据的上一交易日 2026-12-03，下一交易日 2026-12-07。本月交易日：2026-12-03、2026-12-04、2026-12-07。",
       review: "### 上一交易日复盘\n放量上涨。",
       asOf: "2026-12-04，15:30 刷新",
       today: "2026-12-06",
@@ -181,7 +181,7 @@ describe("captureOf", () => {
     const ids = capture.captured.map((item) => item.id);
     expect(ids).toContain("sector:A股半导体");
     expect(ids).toContain("news:news-1");
-    expect(ids).not.toContain("keyword:A股半导体:晶圆代工");
+    expect(ids).not.toContain("searchIntent:A股半导体:晶圆代工产能与报价变化");
     expect(ids).toContain("analysis:A股半导体");
     expect(ids).not.toContain("fact:fact-1");
     expect(ids).toContain("stock:688981.SH");

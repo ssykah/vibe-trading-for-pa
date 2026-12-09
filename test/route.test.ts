@@ -24,7 +24,7 @@ afterEach(() => {
 function snapshot(): Snapshot {
   const brief: SectorBrief = {
     sector: { name: asSectorName("A股半导体"), description: "半导体制造", sectorType: "industry", market: "CN", alias: [] },
-    keyword: [{ keyword: "晶圆", where: "产能" }],
+    searchIntent: [{ query: "晶圆代工产能与报价变化", where: "产能" }],
     fact: [],
     insight: [],
     topNews: [{
@@ -210,7 +210,7 @@ describe("线索墙路由联动", () => {
     expect(captureBody.captured.some((item) => item.id === "sector:A股半导体")).toBe(true);
     expect(captureBody.captured.some((item) => item.id === "news:n1")).toBe(true);
     expect(captureBody.captured.some((item) => item.id === "analysis:A股半导体")).toBe(true);
-    expect(captureBody.captured.some((item) => item.id === "keyword:A股半导体:晶圆")).toBe(false);
+    expect(captureBody.captured.some((item) => item.id === "searchIntent:A股半导体:晶圆代工产能与报价变化")).toBe(false);
     expect(captureBody.captured.some((item) => item.id === "stock:688981.SH")).toBe(true);
     expect(captureBody.captured.some((item) => item.id === "event:688981.SH")).toBe(true);
     expect(captureBody.captured.some((item) => item.id === "valuation:688981.SH")).toBe(true);
@@ -373,8 +373,9 @@ describe("上下文文档路由", () => {
     const body = await response.json() as RenderedContext;
     expect(body.digest.nodeId).toHaveLength(0);
     expect(body.markdown).toContain("# 上下文");
-    expect(body.markdown).toContain("当前时间 2026-12-06 09:30（北京时间）");
-    expect(body.markdown).toContain("上一交易日 2026-12-04");
+    expect(body.markdown).toContain("当前时间 2026-12-06 09:30（北京时间），时区 Asia/Shanghai");
+    expect(body.markdown).toContain("是否交易日：否，交易时段：非交易日");
+    expect(body.markdown).toContain("使用最近交易日 2026-12-04 的收盘数据");
     expect(body.markdown).toContain("下一交易日 2026-12-07");
     expect(body.digest.char).toBe(body.markdown.length);
     expect(llm_calls).toHaveLength(0);

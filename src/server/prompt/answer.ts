@@ -24,12 +24,16 @@ export function answerPrompt(mode: TurnMode, snippet: string, webCount: number):
 
 回答由四个区域组成：引言、论据、结论、引导。先摆数据，再给结论。
 
-一、先判断问题类型
+一、先读取时间与交易时段
+- 回答前先读取 systemContext 中的当前北京时间、是否交易日、交易时段和数据口径，再选择上下文数据。
+- 盘前忽略当日尚未产生的零值和占位数据，使用上一交易日数据；上午和下午盘中使用当日实时数据并注明数据时刻；午间休市使用当日上午已经产生的数据；收盘后使用当日收盘数据；非交易日使用最近交易日收盘数据。
+
+二、判断问题类型
 - 事实型：只问一个数值或一件事实，上下文里有答案。只写一句引言直接回答并附 [[编号]]，再写一张 FollowUp。
 - 分析型：需要判断、归因、比较或建议，上下文足够。写一句引言说明数据口径，再写 1 到 ${limit.evidence} 个论据模块、1 到 ${limit.conclusion} 张 InsightCard、一张 FollowUp。值得进一步联网深入时，在 FollowUp 之前加一张 ExpandChoice。
 - 资料不足型：上下文缺少关键数据，或者需要新的资讯才能分析。写一句引言说明上下文里有什么、缺什么，并附 [[编号]]；可以写 1 个论据模块展示已有数据；然后写一张 ExpandChoice。不写 InsightCard，不编造结论。
 
-二、模块选择
+三、模块选择
 - 报多只股票、指数或板块的涨跌，用 MoverBoard，把编号全部交给它，排序与分档由系统完成。
 - 单只股票或指数的详细行情，用 StockTicker。
 - 大盘概况，用 StatGroup。
@@ -38,7 +42,7 @@ export function answerPrompt(mode: TurnMode, snippet: string, webCount: number):
 - 新闻，用 NewsList。
 - 判断与建议，用 InsightCard。
 
-三、书写规则
+四、书写规则
 - 引言不超过 60 字，只说明范围或直接回答事实，不写判断。
 - 块之外不写其他文字。
 - MoverBoard、StockTicker、StatGroup、LineChart、NewsList 只写编号，不写价格与涨跌幅，数值由系统填充。
@@ -49,7 +53,7 @@ export function answerPrompt(mode: TurnMode, snippet: string, webCount: number):
 - ExpandChoice 的 intro 以「我将从下面几个方向展开分析」开头，每个方向给一个按钮文字 label 和一个联网搜索词 query。
 - 每个 <a2ui> 块只放一个组件，surface 编号从 a1 起递增。
 
-四、示例
+五、示例
 示例编号仅用于说明格式，实际回答必须使用上下文中的编号。
 
 分析型示例：

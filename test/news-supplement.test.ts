@@ -9,8 +9,7 @@ import { asSectorName, type Fact, type News, type Sector } from "../src/shared/m
 
 const sector: Sector = { name: asSectorName("A股半导体"), description: "半导体", sectorType: "industry", market: "CN", alias: [] };
 const fact: Fact = { id: "f1", sector: sector.name, title: "产能", summary: "产能利用率回升", publishedAt: "2026-12-01", influence: 80 };
-const start = new Date("2026-12-02T16:00:00Z");
-const end = new Date("2026-12-03T16:00:00Z");
+const end = new Date("2026-12-03T00:59:00Z");
 
 function webNews(id: string, publishedAt: string, url = `https://example.test/${id}`): News {
   return { id, title: id, source: "网页", url, summary: "网页摘要", publishedAt, authority: "", origin: "doubao" };
@@ -39,7 +38,7 @@ describe("新闻补充查询", () => {
     const result = await collectNewsSupplement(loadConfig(), ftshare, doubao, sector, [
       { query: "产能", reason: "补充产能" },
       { query: "订单", reason: "补充订单" },
-    ], start, end);
+    ], end);
     expect(factQueries).toEqual(["产能", "订单"]);
     expect(webQueries).toEqual(["产能", "订单"]);
     expect(result.fact).toHaveLength(1);
@@ -65,7 +64,7 @@ describe("新闻补充查询", () => {
     const result = await collectNewsSupplement(loadConfig(), ftshare, doubao, sector, [
       { query: "产能", reason: "补充产能" },
       { query: "订单", reason: "补充订单" },
-    ], start, end);
+    ], end);
     expect(result.fact.map((item) => item.id)).toEqual(["naive", "compact", "shared", "unknown"]);
     expect(result.fact.find((item) => item.id === "shared")).toMatchObject({ title: "新版本", publishedAt: "20261203" });
   });
@@ -80,16 +79,16 @@ describe("新闻补充查询", () => {
     } as unknown as FtshareClient;
     const doubao = {
       searchWeb: async () => [
-        webNews("old", "2026-12-02T23:59:59+08:00"),
+        webNews("old", "2026-12-03T00:58:59.999+08:00"),
         webNews("invalid", "invalid"),
         webNews("zoned", "2026-12-03T08:00:00+08:00"),
         webNews("duplicate", "2026-12-03T07:00:00+08:00", "https://example.test/zoned"),
-        webNews("naive", "2026-12-03T23:30:00"),
+        webNews("naive", "2026-12-03T08:30:00"),
       ],
     } as unknown as DoubaoClient;
     const result = await collectNewsSupplement(loadConfig(), ftshare, doubao, sector, [
       { query: "产能", reason: "补充产能" },
-    ], start, end);
+    ], end);
     expect(result.web.map((item) => item.id)).toEqual(["naive", "zoned"]);
   });
 
@@ -123,7 +122,6 @@ describe("新闻补充查询", () => {
         new DoubaoClient(config),
         { ...sector, name: asSectorName("A股基础化工") },
         [{ query: "化工", reason: "补充化工资讯" }],
-        start,
         end,
       );
       expect(result).toEqual({ fact: [], insight: [], web: [] });

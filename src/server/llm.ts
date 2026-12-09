@@ -3,31 +3,26 @@ import { z } from "zod";
 import type { AppConfig } from "./config.js";
 import type { MarketAnalysisText, SectorMarketInput } from "./analysis.js";
 import { ANALYSIS_PROMPT, NEWS_EVIDENCE_PROMPT, NEWS_QUERY_PROMPT } from "./prompt/analysis.js";
-import { KEYWORD_PROMPT } from "./prompt/keyword.js";
-import { SCORE_PROMPT, SELECT_PROMPT } from "./prompt/score.js";
+import { SEARCH_INTENT_PROMPT } from "./prompt/keyword.js";
+import { SCORE_PROMPT } from "./prompt/score.js";
 import {
   NEWS_EVIDENCE_MAX_CHAR,
   NEWS_QUERY_LIMIT,
   type Fact,
   type Insight,
-  type Keyword,
+  type SearchIntent,
   type News,
   type NewsEvidence,
   type NewsQuery,
   type ScoredNews,
   type Sector,
+  type SectorName,
 } from "../shared/model.js";
 
-const keywordListSchema = z.object({
+const searchIntentListSchema = z.object({
   items: z.array(z.object({
-    keyword: z.string().min(1),
+    query: z.string().min(1),
     where: z.string().min(1),
-  })),
-});
-
-const selectListSchema = z.object({
-  items: z.array(z.object({
-    id: z.string().min(1),
   })),
 });
 
@@ -56,11 +51,28 @@ const newsEvidenceSchema = z.object({
 export interface ScoreItem {
   id: string;
   title: string;
-  summary: string;
-  source: string;
-  publishedAt: string;
-  authority: string;
-  sectors: { name: string; keyword: string[] }[];
+  sectors: { name: SectorName; searchIntent: SearchIntent[] }[];
+}
+
+/**
+ * 构造标题评分的模型输入并生成批内短编号
+ *
+ * 每条新闻只序列化编号和标题，板块及其实际关联的搜索意图作为评分上下文。
+ *
+ * :param items: 当前批次的评分候选，id 为新闻键。
+ * :return: 包含 news 数组的模型输入，每项仅含 id、title 和 sectors。
+ *
+ * Sample 输入：``items=[{ id: 'url:https://example.test/a', title: '产能变化', sectors: [{ name: 'A股半导体', searchIntent: [] }] }]``
+ * Sample 输出：``{ news: [{ id: '1', title: '产能变化', sectors: [{ name: 'A股半导体', searchIntent: [] }] }] }``
+ */
+export function score_news_input(items: ScoreItem[]) {
+  return {
+    news: items.map((item, index) => ({
+      id: String(index + 1),
+      title: item.title,
+      sectors: item.sectors,
+    })),
+  };
 }
 
 function arkApiKey(): string {
@@ -70,8 +82,6 @@ function arkApiKey(): string {
   }
   return value;
 }
-
-
 
 const LLM_MAX_RETRY = 3;
 
@@ -172,13 +182,14 @@ export class LlmClient {
     });
   }
 
-  async generateKeyword(
+  async generateSearchIntent(
     sector: Sector,
     fact: Fact[],
     insight: Insight[],
     web: News[],
     count: number,
-  ): Promise<Keyword[]> {
+    system_context: string,
+  ): Promise<SearchIntent[]> {
     const user = JSON.stringify({
       count,
       sector: { name: sector.name, description: sector.description },
@@ -186,65 +197,26 @@ export class LlmClient {
       insight: insight.map((item) => ({ title: item.title, summary: item.summary })),
       web: web.map((item) => ({ title: item.title, summary: item.summary })),
     });
-    return this.structured(KEYWORD_PROMPT, user, keywordListSchema, "sector_keyword", (parsed) => {
-      if (parsed.items.length === 0 || parsed.items.length > count) {
-        throw new Error(`${sector.name} 关键词数量为 ${parsed.items.length}，要求 1 到 ${count}`);
+    return this.structured(`${SEARCH_INTENT_PROMPT}\n${system_context}`, user, searchIntentListSchema, "sector_search_intent", (parsed) => {
+      if (parsed.items.length !== 8) {
+        throw new Error(`${sector.name} 搜索意图数量为 ${parsed.items.length}，要求 8`);
       }
       return parsed.items;
     });
   }
 
-  async selectSectorNews(
-    sectorName: string,
-    keyword: Keyword[],
-    candidate: News[],
-    limit: number,
-  ): Promise<News[]> {
-    if (candidate.length === 0) {
-      return [];
-    }
-    // 提示词里用 1 到 N 的短编号代表候选新闻，模型更容易原样返回，返回后再映射回真实 id。
-    const byLabel = new Map(candidate.map((item, index) => [String(index + 1), item]));
-    const user = JSON.stringify({
-      sector: sectorName,
-      limit,
-      keyword,
-      news: candidate.map((item, index) => ({
-        id: String(index + 1),
-        title: item.title,
-        source: item.source,
-        publishedAt: item.publishedAt,
-        summary: item.summary,
-      })),
-    });
-    return this.emptyOnFailure("选择新闻", () => this.structured(
-      SELECT_PROMPT,
-      user,
-      selectListSchema,
-      "sector_news_select",
-      (parsed) => {
-        const seen = new Set<string>();
-        const selected: News[] = [];
-        for (const item of parsed.items) {
-          const news = byLabel.get(item.id);
-          if (!news) {
-            throw new Error(`${sectorName} 选择新闻出现未知编号: ${item.id}`);
-          }
-          const key = news.id !== "" ? news.id : news.title;
-          if (seen.has(key)) {
-            continue;
-          }
-          seen.add(key);
-          selected.push(news);
-          if (selected.length >= limit) {
-            break;
-          }
-        }
-        return selected;
-      },
-    ), []);
-  }
-
+  /**
+   * 对一批候选新闻执行标题打分并映射回真实新闻键
+   *
+   * 批内使用 1 到 N 的短编号送入模型，输出校验未知编号、重复编号和缺漏编号，
+   * 校验失败触发重试，最终失败按空结果处理。空候选直接返回空映射，不请求模型。
+   *
+   * :param items: 当前批次的评分候选，id 为新闻键，内容仅含标题和评分上下文。
+   * :return: 新闻键到分数和理由的映射，空候选或最终失败时为空映射。
+   *
+   * Sample 输入：``items=[]``
+   * Sample 输出：``new Map()``
+   */
   async scoreNewsBatch(items: ScoreItem[]): Promise<Map<string, { score: number; reason: string }>> {
     const result = new Map<string, { score: number; reason: string }>();
     if (items.length === 0) {
@@ -252,8 +224,7 @@ export class LlmClient {
     }
     // 同一批新闻用 1 到 N 的短编号送入模型，返回后按编号映射回真实新闻 id。
     const byLabel = new Map(items.map((item, index) => [String(index + 1), item.id]));
-    const news = items.map((item, index) => ({ ...item, id: String(index + 1) }));
-    const user = JSON.stringify({ news });
+    const user = JSON.stringify(score_news_input(items));
     return this.emptyOnFailure("新闻打分", () => this.structured(
       SCORE_PROMPT,
       user,
@@ -355,9 +326,9 @@ export class LlmClient {
   /**
    * 使用分析模型生成一次行情复盘
    *
-   * 用户消息只含前八项已格式化文字。该方法不经过重试，保证一次复盘只发起一次模型请求。
+   * 用户消息包含八项市场分析文字和 calendar 时间上下文。该方法不经过重试，保证一次复盘只发起一次模型请求。
    *
-   * :param text: 市场状态至交易日锚点的前八项分析文字。
+   * :param text: 市场状态、交易日锚点及本次刷新的统一时间文本。
    * :param previousTradingDay: 是否使用上一交易日复盘标题。
    * :return: 模型生成的复盘正文，不包含标题。
    * :raises Error: SDK 请求失败或模型返回空内容时抛出。
@@ -369,7 +340,7 @@ export class LlmClient {
       messages: [
         {
           role: "system",
-          content: `你是市场复盘研究员。标题为「${title}」。只使用用户提供的八项已格式化文字撰写复盘和观察点，不引用原始记录，不补充输入之外的数字。只输出正文，不重复标题。`,
+          content: `你是市场复盘研究员。标题为「${title}」。先读取 calendar 中的北京时间、交易时段和数据口径，再使用用户提供的九项已格式化文字撰写复盘和观察点。不引用原始记录，不补充输入之外的数字。只输出正文，不重复标题。`,
         },
         { role: "user", content: JSON.stringify(text) },
       ],
@@ -383,10 +354,11 @@ export class LlmClient {
 
   async analyzeSector(
     sector: Sector,
-    keyword: Keyword[],
+    searchIntent: SearchIntent[],
     topNews: ScoredNews[],
     insight: Insight[],
     evidence: NewsEvidence[],
+    system_context: string,
     market: SectorMarketInput = { changePct: null, industryStrengthRank: null },
   ): Promise<string> {
     const user = JSON.stringify({
@@ -396,7 +368,7 @@ export class LlmClient {
         changePct: market.changePct,
         industryStrengthRank: market.industryStrengthRank,
       },
-      keyword,
+      searchIntent,
       news: topNews.map((item) => ({
         title: item.title,
         source: item.source,
@@ -412,7 +384,7 @@ export class LlmClient {
       "影响分析",
       () => this.complete(
         this.config.llm.analysisModel,
-        `${ANALYSIS_PROMPT}\n输入 sector.changePct 是板块当日涨跌幅，sector.industryStrengthRank 是所属行业在全市场的强弱排名。分析行情位置时引用这两个字段，空值表示暂无数据。`,
+        `${ANALYSIS_PROMPT}\n${system_context}\n输入 sector.changePct 是板块当日涨跌幅，sector.industryStrengthRank 是所属行业在全市场的强弱排名。分析行情位置时引用这两个字段，空值表示暂无数据。`,
         user,
       ),
       "",

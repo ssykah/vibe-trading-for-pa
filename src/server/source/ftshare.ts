@@ -24,6 +24,12 @@ const envelopeSchema = z.object({
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 const RETRY_MAX_ATTEMPT = 3;
 const RETRY_BASE_DELAY_MS = 1000;
+const BEIJING_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 const INDEX_MARKET_ALIAS: Record<string, string> = {
   SH: "SH",
   XSHG: "SH",
@@ -33,6 +39,21 @@ const INDEX_MARKET_ALIAS: Record<string, string> = {
   BJSE: "BJ",
   CSI: "CSI",
 };
+
+/**
+ * 把时刻转换为北京时间日期
+ *
+ * :param now: 待转换的时刻。
+ * :return: 按 Asia/Shanghai 计算的 YYYY-MM-DD 日期。
+ *
+ * Sample 输入：``now=new Date('2026-12-07T16:00:00Z')``
+ * Sample 输出：``'2026-12-08'``
+ */
+export function beijing_date_of(now: Date): string {
+  const parts = BEIJING_DATE_FORMAT.formatToParts(now);
+  const value_of = (type: Intl.DateTimeFormatPartTypes): string => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value_of("year")}-${value_of("month")}-${value_of("day")}`;
+}
 
 const sectorRowSchema = z.object({
   sector_name: z.string().optional(),
@@ -658,7 +679,7 @@ export class FtshareClient {
   /**
    * 读取大盘资金流最近若干条
    *
-   * 上游按交易日期升序分页，第一页是最早的记录。按最近九十天取数，一次读取全部记录后取末尾若干条。
+   * 上游按交易日期升序分页，第一页是最早的记录。按最近九十天取数，边界日期使用 Asia/Shanghai，一次读取全部记录后取末尾若干条。
    *
    * :param count: 需要的最近记录条数。
    * :return: 按交易日期升序排列的最近记录。
@@ -669,8 +690,8 @@ export class FtshareClient {
     const data = await this.get("/api/v1/market/data/eastmoney-dapan-flow", {
       page: 1,
       page_size: 500,
-      start_date: start.toISOString().slice(0, 10).replaceAll("-", ""),
-      end_date: end.toISOString().slice(0, 10).replaceAll("-", ""),
+      start_date: beijing_date_of(start).replaceAll("-", ""),
+      end_date: beijing_date_of(end).replaceAll("-", ""),
     });
     return recordListOf(data).slice(-count);
   }
@@ -1231,6 +1252,8 @@ function recordListOf(data: unknown): Record<string, unknown>[] {
 /**
  * 把单个证券的原始日 K 记录解析为领域日 K
  *
+ * 数字时间戳按 Asia/Shanghai 转换为交易日。
+ *
  * :param symbol: 返回日 K 使用的证券代码。
  * :param rows: 上游日 K 原始记录。
  * :return: 按交易日升序排列的日 K，缺失涨跌幅由相邻收盘价计算。
@@ -1240,7 +1263,7 @@ function candleRowsOf(symbol: string, rows: unknown[]): Candle[] {
     const parsed = candleRowSchema.parse(row);
     const rawTime = parsed.time ?? parsed.ts_millis ?? parsed.timestamp;
     const time = typeof rawTime === "number"
-      ? new Date(rawTime > 1e12 ? rawTime : rawTime * 1000).toISOString().slice(0, 10)
+      ? beijing_date_of(new Date(rawTime > 1e12 ? rawTime : rawTime * 1000))
       : String(rawTime ?? "");
     return { parsed, time };
   }).sort((left, right) => left.time.localeCompare(right.time));

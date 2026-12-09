@@ -34,6 +34,15 @@ export interface SectorMarketInput {
   industryStrengthRank: number | null;
 }
 
+export type TradingSessionKind = "non_trading_day" | "pre_market" | "morning_session" | "lunch_break" | "afternoon_session" | "post_market";
+
+export interface TradingSession {
+  kind: TradingSessionKind;
+  label: string;
+  dataDate: string;
+  dataPolicy: string;
+}
+
 export interface TradeDateAnchor {
   date: string;
   previousDate: string;
@@ -44,6 +53,7 @@ export interface TradeDateAnchor {
   previousTradeDate: string;
   nextTradeDate: string | null;
   monthTradeDays: TradeDate[];
+  tradingSession: TradingSession;
 }
 
 export interface MarketAnalysisInput {
@@ -602,26 +612,29 @@ function unlockPressure(input: MarketAnalysisInput, anchor: TradeDateAnchor): st
   return `解禁压力：${detail.length > 0 ? `${detail.join("；")}。` : "未来 4 周暂无已提供的解禁记录。"}`;
 }
 
-const WEEKDAY_FORMAT = new Intl.DateTimeFormat("zh-CN", { weekday: "long", timeZone: "UTC" });
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat("zh-CN", { weekday: "long", timeZone: "Asia/Shanghai" });
 
 /**
- * 生成可以直接复述的当前时间与交易日历文本
+ * 生成可以直接复述的当前时间、交易时段与交易日历文本
  *
- * :param calendar: 已排序交易日列表，可为空数组。
- * :param now: 计算文本的当前时刻，按北京时间读取日期和时间。
- * :return: 包含当前北京时间、星期、交易状态、前后交易日和本月交易日清单的文本。
+ * :param calendar: 已排序交易日列表，必须覆盖当前数据交易日及其上一交易日。
+ * :param now: 计算文本的服务端当前时刻，按 Asia/Shanghai 读取日期和时间。
+ * :return: 包含北京时间、时区、星期、交易状态、交易时段、数据口径和交易日锚点的文本。
+ * :raises Error: 交易日历无法确定实际数据交易日或上一交易日时抛出。
+ *
+ * Sample 输入：``calendar=['2026-12-03', '2026-12-04', '2026-12-07'], now=new Date('2026-12-07T01:05:00Z')``
+ * Sample 输出：``当前时间 2026-12-07 09:05（北京时间），时区 Asia/Shanghai，星期一，是否交易日：是，交易时段：盘前。……``
  */
 export function systemContextOf(calendar: TradeDate[], now: Date): string {
   const anchor = tradeDateAnchor(now, calendar);
   const time = shanghai(now);
   const clock = `${String(time.hour).padStart(2, "0")}:${String(time.minute).padStart(2, "0")}`;
-  const weekday = WEEKDAY_FORMAT.format(new Date(`${anchor.today}T00:00:00.000Z`));
-  const today = anchor.todayIsTradingDay
-    ? `当前时间 ${anchor.today} ${clock}（北京时间），${weekday}，交易日`
-    : `当前时间 ${anchor.today} ${clock}（北京时间），${weekday}，非交易日，上一交易日 ${anchor.currentTradeDate}`;
+  const weekday = WEEKDAY_FORMAT.format(new Date(`${anchor.today}T00:00:00+08:00`));
+  const trading_status = anchor.todayIsTradingDay ? "是" : "否";
+  const current = `当前时间 ${anchor.today} ${clock}（北京时间），时区 Asia/Shanghai，${weekday}，是否交易日：${trading_status}，交易时段：${anchor.tradingSession.label}`;
   const next = anchor.nextTradeDate ?? "未知";
   const month = anchor.monthTradeDays.length > 0 ? anchor.monthTradeDays.join("、") : "未知";
-  return `${today}。当前数据对应交易日 ${anchor.currentTradeDate}，当前数据的上一交易日 ${anchor.previousTradeDate}，下一交易日 ${next}。本月交易日：${month}。`;
+  return `${current}。数据口径：${anchor.tradingSession.dataPolicy}。当前数据对应交易日 ${anchor.currentTradeDate}，当前数据的上一交易日 ${anchor.previousTradeDate}，下一交易日 ${next}。本月交易日：${month}。`;
 }
 
 function swMetricText(input: MarketAnalysisInput): Snapshot["swMetric"] {
@@ -752,34 +765,111 @@ export function calendarOf(rows: Record<string, unknown>[]): TradeDate[] {
   return [...dates].sort();
 }
 
+const TRADING_SESSION_LABEL: Record<TradingSessionKind, string> = {
+  non_trading_day: "非交易日",
+  pre_market: "盘前",
+  morning_session: "上午盘中",
+  lunch_break: "午间休市",
+  afternoon_session: "下午盘中",
+  post_market: "收盘后",
+};
+
+/**
+ * 计算当前交易时段、实际数据交易日和数据口径
+ *
+ * 09:30 进入上午盘中，11:30 进入午间休市，13:00 进入下午盘中，15:00 进入收盘后。
+ * 盘前选取当日之前的交易日，非交易日选取最近交易日，其余时段选取当日。
+ *
+ * :param now: 服务端当前时刻，按 Asia/Shanghai 判断日期和时分。
+ * :param calendar: 已排序交易日列表，必须包含实际数据交易日。
+ * :return: 交易时段种类、展示名称、实际数据交易日和对应数据口径。
+ * :raises Error: 交易日历缺少实际数据交易日时抛出。
+ *
+ * Sample 输入：``now=new Date('2026-12-07T03:30:00Z'), calendar=['2026-12-04', '2026-12-07']``
+ * Sample 输出：``{ kind: 'lunch_break', label: '午间休市', dataDate: '2026-12-07', dataPolicy: '使用当日 2026-12-07 上午已经产生的数据，数据截至 11:30（北京时间）' }``
+ */
+export function trading_session_of(now: Date, calendar: TradeDate[]): TradingSession {
+  const time = shanghai(now);
+  const minute_of_day = time.hour * 60 + time.minute;
+  const today_is_trading_day = calendar.includes(time.date);
+  let kind: TradingSessionKind;
+  if (!today_is_trading_day) {
+    kind = "non_trading_day";
+  } else if (minute_of_day < 9 * 60 + 30) {
+    kind = "pre_market";
+  } else if (minute_of_day < 11 * 60 + 30) {
+    kind = "morning_session";
+  } else if (minute_of_day < 13 * 60) {
+    kind = "lunch_break";
+  } else if (minute_of_day < 15 * 60) {
+    kind = "afternoon_session";
+  } else {
+    kind = "post_market";
+  }
+
+  // 数据交易日直接来自交易日历，盘前不能读取当日尚未产生的数据。
+  const data_date = calendar.filter((item) => kind === "pre_market" ? item < time.date : item <= time.date).at(-1);
+  if (data_date === undefined) {
+    throw new Error(`交易日历无法确定 ${time.date} 在${TRADING_SESSION_LABEL[kind]}时段的数据交易日`);
+  }
+  const clock = `${String(time.hour).padStart(2, "0")}:${String(time.minute).padStart(2, "0")}`;
+  let data_policy: string;
+  switch (kind) {
+    case "non_trading_day":
+      data_policy = `使用最近交易日 ${data_date} 的收盘数据`;
+      break;
+    case "pre_market":
+      data_policy = `忽略当日尚未产生的零值和占位数据，使用上一交易日 ${data_date} 的收盘数据`;
+      break;
+    case "morning_session":
+    case "afternoon_session":
+      data_policy = `使用当日 ${data_date} 实时数据，数据时刻 ${time.date} ${clock}（北京时间）`;
+      break;
+    case "lunch_break":
+      data_policy = `使用当日 ${data_date} 上午已经产生的数据，数据截至 11:30（北京时间）`;
+      break;
+    case "post_market":
+      data_policy = `使用当日 ${data_date} 收盘数据`;
+      break;
+  }
+  return { kind, label: TRADING_SESSION_LABEL[kind], dataDate: data_date, dataPolicy: data_policy };
+}
+
 /**
  * 确定本次刷新对应的完整交易日锚点
  *
- * 06:00 刷新使用上一交易日。日历缺少前后日期时使用相邻自然日，不虚构历外日期。
- * today 始终取北京时间今天，date 是当前数据交易日，nextTradeDate 是 date 之后的下一交易日。
+ * today 始终取北京时间今天，date 是实际数据交易日，nextTradeDate 是 date 之后的下一交易日。
+ * 盘前和非交易日使用上一交易日或最近交易日复盘。
  *
- * :param now: 刷新时刻。
- * :param calendar: 已排序交易日列表，可为空数组。
- * :return: 今天及交易状态、当前数据交易日、前后交易日、本月交易日和 06:00 复盘标记。
+ * :param now: 服务端刷新时刻，按 Asia/Shanghai 读取。
+ * :param calendar: 已排序交易日列表，必须覆盖实际数据交易日及其上一交易日。
+ * :return: 今天及交易状态、实际数据交易日、前后交易日、本月交易日和交易时段。
+ * :raises Error: 交易日历无法确定实际数据交易日或上一交易日时抛出。
+ *
+ * Sample 输入：``now=new Date('2026-12-07T01:05:00Z'), calendar=['2026-12-03', '2026-12-04', '2026-12-07']``
+ * Sample 输出：``{ date: '2026-12-04', previousDate: '2026-12-03', previousTradingDay: true, today: '2026-12-07' }``
  */
 export function tradeDateAnchor(now: Date, calendar: TradeDate[]): TradeDateAnchor {
   const time = shanghai(now);
-  const previousTradingDay = time.hour === 6;
-  const target = previousTradingDay ? shiftDate(time.date, -1) : time.date;
-  const date = calendar.filter((item) => item <= target).at(-1) ?? target;
-  const previousDate = calendar.filter((item) => item < date).at(-1) ?? shiftDate(date, -1);
-  const nextTradeDate = calendar.find((item) => item > date) ?? null;
+  const trading_session = trading_session_of(now, calendar);
+  const date = trading_session.dataDate;
+  const previous_date = calendar.filter((item) => item < date).at(-1);
+  if (previous_date === undefined) {
+    throw new Error(`交易日历缺少 ${date} 之前的上一交易日`);
+  }
+  const next_trade_date = calendar.find((item) => item > date) ?? null;
   const month = time.date.slice(0, 7);
   return {
     date,
-    previousDate,
-    previousTradingDay,
+    previousDate: previous_date,
+    previousTradingDay: trading_session.kind === "pre_market" || trading_session.kind === "non_trading_day",
     today: time.date,
     todayIsTradingDay: calendar.includes(time.date),
     currentTradeDate: date,
-    previousTradeDate: previousDate,
-    nextTradeDate,
+    previousTradeDate: previous_date,
+    nextTradeDate: next_trade_date,
     monthTradeDays: calendar.filter((item) => item.startsWith(`${month}-`)),
+    tradingSession: trading_session,
   };
 }
 

@@ -31,7 +31,7 @@ function sectorSource(snapshot: Snapshot): GraphPiece {
         name: brief.sector.name,
         description: [
           brief.sector.description,
-          ...brief.keyword.map((item) => `关键词 ${item.keyword}：${item.where}`),
+          ...brief.searchIntent.map((item) => `搜索意图 ${item.query}：${item.where}`),
         ].filter((item) => item !== "").join("\n"),
         alias: brief.sector.alias,
         quote: boardQuote(snapshot, brief.sector.name),

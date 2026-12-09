@@ -9,7 +9,7 @@ import { asNodeId, asSectorName, asStockCode, type KnowledgeGraph, type MarketAn
 function brief(name: string, newsId: string): SectorBrief {
   return {
     sector: { name: asSectorName(name), description: `${name}描述`, sectorType: "industry", market: "CN", alias: [] },
-    keyword: [],
+    searchIntent: [],
     fact: [],
     insight: [],
     topNews: [{
@@ -45,7 +45,7 @@ function snapshot(): Snapshot {
     index: [],
     swMetric: new Map(),
     boardQuote: new Map(),
-    calendar: [],
+    calendar: ["2026-12-01", "2026-12-02", "2026-12-03"],
   };
 }
 
@@ -98,7 +98,7 @@ describe("renderContext", () => {
       industryQuadrant: "行业趋势与估值象限：电子低估值。",
       limitTheme: "涨停主线：半导体。",
       unlock: "解禁压力：第 1 周解禁市值 80 亿。",
-      calendar: "当前时间 2026-12-06 09:30（北京时间），星期日，非交易日，上一交易日 2026-12-04。当前数据对应交易日 2026-12-04，当前数据的上一交易日 2026-12-03，下一交易日 2026-12-07。本月交易日：2026-12-03、2026-12-04、2026-12-07。",
+      calendar: "当前时间 2026-12-06 09:30（北京时间），时区 Asia/Shanghai，星期日，是否交易日：否，交易时段：非交易日。数据口径：使用最近交易日 2026-12-04 的收盘数据。当前数据对应交易日 2026-12-04，当前数据的上一交易日 2026-12-03，下一交易日 2026-12-07。本月交易日：2026-12-03、2026-12-04、2026-12-07。",
       review: "### 上一交易日复盘\n观察成交额。",
       asOf: "2026-12-04，15:30 刷新",
       today: "2026-12-06",

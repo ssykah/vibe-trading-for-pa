@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mergeIndexCandle } from "../src/server/quote.js";
+import { beijing_date_of } from "../src/server/source/ftshare.js";
 import { asStockCode, type Candle } from "../src/shared/model.js";
 
 function candle(time: string, close: number, changePct: number | null = null): Candle {
@@ -15,6 +16,16 @@ function candle(time: string, close: number, changePct: number | null = null): C
     turnoverRate: null,
   };
 }
+
+describe("北京时间日期", () => {
+  it("UTC 16:00 进入北京时间次日", () => {
+    expect(beijing_date_of(new Date("2026-12-07T16:00:00.000Z"))).toBe("2026-12-08");
+  });
+
+  it("UTC 16:00 前仍使用北京时间当日", () => {
+    expect(beijing_date_of(new Date("2026-12-07T15:59:59.000Z"))).toBe("2026-12-07");
+  });
+});
 
 describe("指数实时日 K 合并", () => {
   it("追加当前交易日并根据前一交易日收盘价计算涨跌幅", () => {

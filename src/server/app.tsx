@@ -649,7 +649,7 @@ export function createApp(deps: AppDeps): Hono {
     const body = parsed.data;
     record_selection(raw);
     const limited = takeRate(c.req.header("x-forwarded-for") ?? "", deps.config, ipRate, () => {
-      const key = new Date().toISOString().slice(0, 10);
+      const key = beijingClock(new Date()).dateKey;
       if (key !== dailyKey) {
         dailyKey = key;
         dailyCount = 0;
@@ -1086,7 +1086,7 @@ async function load_watch_detail(
   const six = code.split(".")[0] ?? code;
   const clock = beijingClock(new Date());
   const day = clock.dateKey.replaceAll("-", "");
-  const dailyStart = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10).replaceAll("-", "");
+  const dailyStart = beijingClock(new Date(Date.now() - 20 * 86400000)).dateKey.replaceAll("-", "");
   const empty_rows: Record<string, unknown>[] = [];
   const empty_row: Record<string, unknown> = {};
   const factor_dates = fallback_trade_dates(calendar, clock.dateKey, 10);
@@ -1421,7 +1421,8 @@ function takeRate(
   nextDaily: () => number,
 ): boolean {
   const ip = forwarded.split(",")[0]?.trim() || "unknown";
-  const minute = new Date().toISOString().slice(0, 16);
+  const clock = beijingClock(new Date());
+  const minute = `${clock.dateKey} ${clock.timeKey}`;
   const bucket = ipRate.get(ip);
   if (!bucket || bucket.minute !== minute) {
     ipRate.set(ip, { minute, count: 1 });

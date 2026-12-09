@@ -43,50 +43,72 @@ describe("北京时钟", () => {
 });
 
 describe("固定时刻刷新条件", () => {
-  const schedule = ["06:00", "10:00", "12:00", "15:30", "19:30"];
+  const schedule = ["06:00", "10:00", "11:00", "12:00", "13:15", "14:15", "15:30", "19:30"];
 
   it("当天还没有固定时刻到点时不触发", () => {
     const now = new Date("2026-12-03T21:59:00Z");
-    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 180 * MINUTE, false, 120)).toBeNull();
+    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 180 * MINUTE, false, 60)).toBeNull();
   });
 
   it("到点后的检查取最近的固定时刻并执行刷新", () => {
     const now = new Date("2026-12-03T22:07:00Z");
-    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 180 * MINUTE, false, 120))
+    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 180 * MINUTE, false, 60))
       .toEqual({ slot: "2026-12-04 06:00", refresh: true });
   });
 
   it("多个固定时刻已到点时取最近的一个", () => {
     const now = new Date("2026-12-03T04:05:00Z");
-    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 180 * MINUTE, false, 120))
+    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 180 * MINUTE, false, 60))
       .toEqual({ slot: "2026-12-03 12:00", refresh: true });
   });
 
   it("当天已处理过的时刻不重复触发", () => {
     const now = new Date("2026-12-03T22:07:00Z");
-    expect(dueScheduledRefresh(schedule, "2026-12-04 06:00", now, now.getTime() - 180 * MINUTE, false, 120)).toBeNull();
+    expect(dueScheduledRefresh(schedule, "2026-12-04 06:00", now, now.getTime() - 180 * MINUTE, false, 60)).toBeNull();
   });
 
   it("距上次刷新不足最小间隔时标记为不刷新", () => {
     const now = new Date("2026-12-03T22:07:00Z");
-    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 60 * MINUTE, false, 120))
+    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 30 * MINUTE, false, 60))
       .toEqual({ slot: "2026-12-04 06:00", refresh: false });
   });
 
   it("距上次刷新达到最小间隔时执行刷新", () => {
     const now = new Date("2026-12-03T22:07:00Z");
-    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 120 * MINUTE, false, 120))
+    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 60 * MINUTE, false, 60))
       .toEqual({ slot: "2026-12-04 06:00", refresh: true });
   });
 
   it("已有刷新在执行时标记为不刷新", () => {
     const now = new Date("2026-12-03T22:07:00Z");
-    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 180 * MINUTE, true, 120))
+    expect(dueScheduledRefresh(schedule, null, now, now.getTime() - 180 * MINUTE, true, 60))
       .toEqual({ slot: "2026-12-04 06:00", refresh: false });
+  });
+
+  it("10:00 完成刷新后 11:00 固定时刻允许执行", () => {
+    // 北京时间 10:00 完成刷新，11:00 到达下一个固定时刻，间隔恰好 60 分钟。
+    const lastRefreshAt = new Date("2026-12-04T02:00:00Z").getTime();
+    const now = new Date("2026-12-04T03:00:00Z");
+    expect(dueScheduledRefresh(schedule, "2026-12-04 10:00", now, lastRefreshAt, false, 60))
+      .toEqual({ slot: "2026-12-04 11:00", refresh: true });
+  });
+
+  it("距上次刷新不足 60 分钟时固定时刻检查不执行", () => {
+    // 北京时间 10:00 完成刷新，10:30 的检查落在 10:00 槽位，间隔不足 60 分钟。
+    const lastRefreshAt = new Date("2026-12-04T02:00:00Z").getTime();
+    const now = new Date("2026-12-04T02:30:00Z");
+    expect(dueScheduledRefresh(schedule, null, now, lastRefreshAt, false, 60))
+      .toEqual({ slot: "2026-12-04 10:00", refresh: false });
   });
 });
 
 const malformedPayload = "{\"items\":[\"未闭合}";
+const searchIntentPayload = JSON.stringify({
+  items: Array.from({ length: 8 }, (_, index) => ({
+    query: `基础化工核心矛盾搜索意图语句 ${index + 1}`,
+    where: `需要寻找的事实证据 ${index + 1}`,
+  })),
+});
 
 function previousSnapshot(): Snapshot {
   return {
@@ -124,11 +146,8 @@ async function startRefreshUpstream(criticalFailure: boolean): Promise<{
         const name = input.text.format.name;
         attempts.set(name, (attempts.get(name) ?? 0) + 1);
         let content = malformedPayload;
-        if (!criticalFailure && name === "sector_keyword") {
-          content = JSON.stringify({ items: [{ keyword: "化工", where: "供需" }] });
-        }
-        if (!criticalFailure && name === "sector_news_select") {
-          content = JSON.stringify({ items: [{ id: "1" }] });
+        if (!criticalFailure && name === "sector_search_intent") {
+          content = searchIntentPayload;
         }
         response.writeHead(200, { "Content-Type": "application/json" });
         response.end(JSON.stringify({ output_text: content }));
@@ -154,7 +173,7 @@ async function startRefreshUpstream(criticalFailure: boolean): Promise<{
       } else if (url.pathname === "/api/v1/market/data/sw-industry/overview" && url.searchParams.get("level") === "1") {
         data = [{ industryCode: "801010.SI", industryName: "基础化工", level: 1 }];
       } else if (url.pathname === "/api/v1/market/data/time/trading-calendar") {
-        data = { trade_dates: ["20261201", "20261202", "20261203"] };
+        data = { trade_dates: ["20261130", "20261201", "20261202", "20261203"] };
       } else if (url.pathname === "/api/v3/market/data/semantic-search-news") {
         data = [{
           id: "n1",
@@ -205,7 +224,7 @@ function runnerAt(port: number, store: SnapshotStore): RefreshRunner {
 }
 
 describe("大模型失败时的快照发布", () => {
-  it("关键词连续失败时记录更新失败并保留刷新前快照", async () => {
+  it("搜索意图连续失败时记录更新失败并保留刷新前快照", async () => {
     const upstream = await startRefreshUpstream(true);
     try {
       const store = new SnapshotStore(120);
@@ -217,9 +236,9 @@ describe("大模型失败时的快照发布", () => {
         expect(runner.status().running).toBe(false);
       });
       expect(store.current()).toBe(previous);
-      expect(runner.status().error).toContain("在生成关键词失败");
+      expect(runner.status().error).toContain("在生成搜索意图失败");
       expect(runner.status().error).toContain("Unterminated string in JSON");
-      expect(upstream.attempts.get("sector_keyword")).toBe(4);
+      expect(upstream.attempts.get("sector_search_intent")).toBe(4);
     } finally {
       upstream.close();
     }
@@ -239,16 +258,16 @@ describe("大模型失败时的快照发布", () => {
       const current = store.current();
       expect(current).not.toBe(previous);
       expect(current?.generation).toBe(1);
-      expect(current?.market?.analysis?.currentTradeDate).toBe("2026-12-02");
+      expect(current?.market?.analysis?.currentTradeDate).toBe("2026-12-01");
       expect(current?.rank).toBeInstanceOf(Map);
-      expect(current?.calendar).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
+      expect(current?.calendar).toEqual(["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"]);
       const brief = current?.brief.get(asSectorName("A股基础化工"));
       expect(brief?.topNews).toEqual([]);
       expect(brief?.evidence).toEqual([]);
       expect(brief?.analysis).toBe("");
       expect(runner.status().error).toBeNull();
-      expect(upstream.attempts.get("sector_keyword")).toBe(1);
-      expect(upstream.attempts.get("sector_news_select")).toBe(1);
+      expect(upstream.attempts.get("sector_search_intent")).toBe(1);
+      // 8 条意图命中同一链接，板块内只有 1 批打分，失败重试共 4 次；入选为空，全局不再打分。
       expect(upstream.attempts.get("news_score")).toBe(4);
       expect(upstream.attempts.get("analysis")).toBe(5);
     } finally {
